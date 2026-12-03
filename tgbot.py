@@ -1,289 +1,484 @@
-"""Telegram key bot. Runs inside the API service (main.py), no separate deploy needed."""
 import os
 import re
 import secrets
-from datetime import datetime
+import shutil
+import sys
+import sqlite3
+import threading
+import time
+from datetime import datetime, timedelta, timezone
 
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
-from telegram.constants import ParseMode
-from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
+import yt_dlp
+from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi.responses import StreamingResponse
+from starlette.concurrency import run_in_threadpool
 
-PUBLIC_URL = os.getenv("PUBLIC_URL", "https://sasukeytapi.onrender.com")
-ADMIN_IDS = {int(x) for x in os.getenv("TG_ADMIN_IDS", "").replace(" ", "").split(",") if x.isdigit()}
-H = ParseMode.HTML
+# ---------------- CONFIG (env variables) ----------------
+ADMIN_KEY = os.getenv("ADMIN_KEY", "change-me-admin")   # admin endpoints ke liye
+DB_PATH = os.getenv("DB_PATH", "api.db")                # Railway pe volume path do
+COOKIES_FILE = os.getenv("COOKIES_FILE")                # optional: cookies.txt
+COOKIES_CONTENT = os.getenv("COOKIES_CONTENT")          # Railway ke liye: cookies ka text seedha variable me
+if COOKIES_CONTENT and not COOKIES_FILE:
+    import tempfile as _tf0
 
-# ---------- small caps ----------
-_SC = dict(zip("abcdefghijklmnopqrstuvwxyz", "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡxʏᴢ"))
-_SC.update({k.upper(): v for k, v in _SC.items()})
-# never touch these: <code>..</code>, html tags, links, /commands, &entities;
-_SKIP = re.compile(r"(<code>.*?</code>|<[^>]+>|https?://\S+|/\w+|&\w+;)", re.S)
+    def _normalize_cookies(text):
+        out = []
+        for line in text.replace("\r", "").split("\n"):
+            line = line.strip()
+            if not line:
+                continue
+            if line.startswith("#") and not line.startswith("#HttpOnly_"):
+                out.append(line)
+                continue
+            parts = line.split(None, 6)
+            out.append("\t".join(parts) if len(parts) == 7 else line)
+        if not out or not out[0].startswith("# Netscape"):
+            out.insert(0, "# Netscape HTTP Cookie File")
+        return "\n".join(out) + "\n"
 
+    COOKIES_FILE = os.path.join(_tf0.gettempdir(), "cookies_env.txt")
+    with open(COOKIES_FILE, "w") as _f:
+        _f.write(_normalize_cookies(COOKIES_CONTENT))
+if COOKIES_FILE:
+    # Render ki secret file read-only hoti hai; yt-dlp ko writable copy chahiye
+    import shutil
+    import tempfile as _tf
+    if os.path.exists(COOKIES_FILE):
+        _copy = os.path.join(_tf.gettempdir(), "cookies.txt")
+        shutil.copy(COOKIES_FILE, _copy)
+        COOKIES_FILE = _copy
+    else:
+        print(f"[WARN] COOKIES_FILE nahi mili: {COOKIES_FILE}")
+        COOKIES_FILE = None
+PROXY = os.getenv("PROXY")                              # optional: http://user:pass@host:port
+AUDIO_LIMIT = int(os.getenv("AUDIO_LIMIT", "500"))
+VIDEO_LIMIT = int(os.getenv("VIDEO_LIMIT", "50"))
+COIN_COST = 0.001
+CACHE_TTL = int(os.getenv("CACHE_TTL", "600"))          # seconds
+KEY_PREFIX = os.getenv("KEY_PREFIX", "Sasukebots")           # nayi keys ka shuruaati hissa
+BOOT_KEY = os.getenv("BOOT_KEY")                        # optional: fixed key jo restart par bhi bani rahe
+CHUNK = 8 * 1024 * 1024                                 # proxy chunk size
+IST = timezone(timedelta(hours=5, minutes=30))
+VID_RE = re.compile(r"^[\w-]{11}$")
 
-def sc(text):
-    """Converts text to small caps (code/tags/links/commands stay untouched)."""
-    parts = _SKIP.split(text)
-    return "".join(p if i % 2 else p.translate(str.maketrans(_SC)) for i, p in enumerate(parts))
+app = FastAPI(title="My Music API")
+lock = threading.Lock()
+cache = {}  # (kind, video_id) -> (expires_at, data)
 
-
-# Your Telegram username (without @), set via env or write it here
-OWNER_USERNAME = os.getenv("OWNER_USERNAME", "sasuke_qt")
-# Image: direct link or local file path (can also be set via START_IMAGE env)
-START_IMAGE = os.getenv("START_IMAGE", "https://files.catbox.moe/1gvirw.jpg")
-
-START_CAPTION = f"""✦ ʜᴇʏ ʙᴀʙʏ! ᴡᴇʟᴄᴏᴍᴇ ᴛᴏ ᴀᴘɪ ᴋᴇʏ ʙᴏᴛ ⚡
-
-╭───────────────
-│ ✧ ᴘᴏᴡᴇʀꜰᴜʟ ᴀᴘɪ ᴋᴇʏ ᴍᴀɴᴀɢᴇᴍᴇɴᴛ ʙᴏᴛ.
-│ ✧ ꜰᴀꜱᴛ & ꜱᴍᴏᴏᴛʜ ᴀᴘɪ ɢᴇɴᴇʀᴀᴛɪᴏɴ.
-│ ✧ ꜱᴇᴄᴜʀᴇ ᴀɴᴅ ʀᴇʟɪᴀʙʟᴇ ᴀᴘɪ ᴀᴄᴄᴇꜱꜱ.
-│ ✧ ᴇᴀꜱʏ ᴛᴏ ᴜꜱᴇ ᴡɪᴛʜ ꜱɪᴍᴘʟᴇ ᴄᴏᴍᴍᴀɴᴅꜱ.
-│ ✧ 24/7 ꜱᴍᴏᴏᴛʜ ʙᴏᴛ ꜱᴇʀᴠɪᴄᴇ.
-╰───────────────
-
-❖ ᴄʟɪᴄᴋ ᴛʜᴇ ʙᴜᴛᴛᴏɴꜱ ʙᴇʟᴏᴡ ᴛᴏ ᴇxᴘʟᴏʀᴇ ᴍʏ ꜰᴇᴀᴛᴜʀᴇꜱ ᴀɴᴅ ᴄᴏᴍᴍᴀɴᴅꜱ.
-
-⚡ ᴘᴏᴡᴇʀᴇᴅ ʙʏ : <a href="https://t.me/{OWNER_USERNAME}">ѕαѕυкє</a>
-
-♡ ᴛʜᴀɴᴋꜱ ꜰᴏʀ ᴜꜱɪɴɢ ᴏᴜʀ ʙᴏᴛ!"""
-
-FEATURES_TEXT = sc(
-    "✨ <b>Features</b>\n\n"
-    "🎧 Audio stream/download API\n"
-    "🎬 Video stream/download API\n"
-    "📡 Live stream support\n"
-    "🔑 Personal API key + daily limit\n"
-    "🪙 Extra usage with coins\n"
-    "🔄 Daily reset at 00:00 IST"
-)
-
-COMMANDS_TEXT = sc(
-    "📜 <b>Commands</b>\n\n"
-    "/getkey - get your API key\n"
-    "/usage - today's usage\n"
-    "/api - endpoints and examples\n"
-    "/resetkey - generate a new key\n"
-    "/coins on|off - use coins after the free limit"
-)
-
-
-def main_buttons():
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton(sc("✨ Features"), callback_data="st:features"),
-         InlineKeyboardButton(sc("📜 Commands"), callback_data="st:commands")],
-        [InlineKeyboardButton(sc("🔑 Get Key"), callback_data="st:getkey")],
-    ])
-
-
-def back_buttons():
-    return InlineKeyboardMarkup([[InlineKeyboardButton(sc("⬅️ Back"), callback_data="st:home")]])
-
-
-def core():
-    import main  # main.py is already loaded, same module is returned
-    return main
+# ---------------- DATABASE ----------------
+db = sqlite3.connect(DB_PATH, check_same_thread=False)
+db.row_factory = sqlite3.Row
+db.execute("""
+CREATE TABLE IF NOT EXISTS keys (
+    key TEXT PRIMARY KEY,
+    owner TEXT,
+    audio_used INTEGER DEFAULT 0,
+    video_used INTEGER DEFAULT 0,
+    audio_limit INTEGER,
+    video_limit INTEGER,
+    coins REAL DEFAULT 0,
+    use_coins INTEGER DEFAULT 0,
+    coins_spent REAL DEFAULT 0,
+    reset_date TEXT,
+    created_at TEXT
+)""")
+db.commit()
 
 
-# ---------- DB helpers ----------
-def get_or_create(user_id):
-    m = core()
-    owner = f"tg:{user_id}"
-    with m.lock:
-        row = m.db.execute("SELECT key FROM keys WHERE owner=?", (owner,)).fetchone()
-        if row:
-            return row["key"], False
-        k = m.KEY_PREFIX + secrets.token_hex(16)
-        m.db.execute(
-            "INSERT INTO keys (key, owner, audio_limit, video_limit, reset_date, created_at) VALUES (?,?,?,?,?,?)",
-            (k, owner, m.AUDIO_LIMIT, m.VIDEO_LIMIT, m.today_ist(), datetime.now(m.IST).isoformat()),
+def today_ist():
+    return datetime.now(IST).strftime("%Y-%m-%d")
+
+
+def get_row(key):
+    """Key fetch karo; naya din (00:00 IST) ho to usage reset kar do."""
+    row = db.execute("SELECT * FROM keys WHERE key=?", (key,)).fetchone()
+    if not row:
+        raise HTTPException(401, "Invalid API key")
+    if row["reset_date"] != today_ist():
+        db.execute(
+            "UPDATE keys SET audio_used=0, video_used=0, coins_spent=0, reset_date=? WHERE key=?",
+            (today_ist(), key),
         )
-        m.db.commit()
-        return k, True
+        db.commit()
+        row = db.execute("SELECT * FROM keys WHERE key=?", (key,)).fetchone()
+    return row
 
 
-def row_of(user_id):
-    m = core()
-    key, _ = get_or_create(user_id)
-    with m.lock:
-        return m.get_row(key)
-
-
-def usage_text(r):
-    return (
-        f"🎧 Audio: <b>{r['audio_used']}/{r['audio_limit']}</b>\n"
-        f"🎬 Video: <b>{r['video_used']}/{r['video_limit']}</b>\n"
-        f"🪙 Coins: <b>{round(r['coins'], 4)}</b> "
-        f"({'ON' if r['use_coins'] else 'OFF'})\n"
-        f"🔄 Reset: 00:00 IST"
-    )
-
-
-async def private_only(update: Update):
-    if update.effective_chat.type != "private":
-        await update.message.reply_text(sc("🔒 Your key is only available in DM. Send /getkey to me in private."))
-        return False
-    return True
-
-
-# ---------- user commands ----------
-async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    try:
-        if START_IMAGE.startswith("http"):
-            await update.message.reply_photo(
-                photo=START_IMAGE, caption=START_CAPTION,
-                parse_mode=H, reply_markup=main_buttons(),
+def consume(key, kind):
+    """kind = 'audio' ya 'video'. Free limit, phir coins (agar enabled)."""
+    if not key:
+        raise HTTPException(401, "API key missing (?key= ya X-API-Key)")
+    with lock:
+        row = get_row(key)
+        used, limit = row[f"{kind}_used"], row[f"{kind}_limit"]
+        if used < limit:
+            db.execute(f"UPDATE keys SET {kind}_used={kind}_used+1 WHERE key=?", (key,))
+        elif row["use_coins"] and row["coins"] >= COIN_COST:
+            db.execute(
+                "UPDATE keys SET coins=coins-?, coins_spent=coins_spent+? WHERE key=?",
+                (COIN_COST, COIN_COST, key),
             )
-        elif os.path.exists(START_IMAGE):
-            with open(START_IMAGE, "rb") as img:
-                await update.message.reply_photo(
-                    photo=img, caption=START_CAPTION,
-                    parse_mode=H, reply_markup=main_buttons(),
-                )
         else:
-            raise FileNotFoundError(START_IMAGE)
-    except Exception:  # if image fails, send text only
-        await update.message.reply_text(
-            START_CAPTION, parse_mode=H, reply_markup=main_buttons(),
-            disable_web_page_preview=True,
-        )
+            raise HTTPException(429, "Daily limit reached")
+        db.commit()
 
 
-async def start_buttons(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    q = update.callback_query
-    action = q.data.split(":", 1)[1]
-    if action == "getkey":
-        if q.message.chat.type != "private":
-            return await q.answer(sc("🔒 Your key is only available in DM. Send /getkey to me in private."), show_alert=True)
-        await q.answer()
-        key, new = get_or_create(q.from_user.id)
-        r = row_of(q.from_user.id)
-        return await q.message.reply_text(
-            sc(("✅ Your new key has been created:\n" if new else "🔑 Your key:\n")
-            + f"<code>{key}</code>\n\n" + usage_text(r)
-            + "\n\n⚠️ Do not share this key with anyone. If it leaks, use /resetkey."),
-            parse_mode=H,
-        )
-    await q.answer()
-    text, kb = {
-        "features": (FEATURES_TEXT, back_buttons()),
-        "commands": (COMMANDS_TEXT, back_buttons()),
-        "home": (START_CAPTION, main_buttons()),
-    }[action]
+def refund(key, kind):
+    """Extraction fail ho jaye to usage wapas."""
+    with lock:
+        db.execute(f"UPDATE keys SET {kind}_used=MAX({kind}_used-1,0) WHERE key=?", (key,))
+        db.commit()
+
+
+# ---------------- EXTRACTOR ----------------
+def extract(video_id, kind):
+    ck = (kind, video_id)
+    hit = cache.get(ck)
+    if hit and hit[0] > time.time():
+        return {**hit[1], "cached": True}
+
+    fmt = {
+        "audio": "bestaudio[ext=m4a]/bestaudio/best",
+        "video": "best[height<=720][ext=mp4]/best[ext=mp4]/best",
+        "live": "best",
+    }[kind]
+    opts = {"format": fmt, "quiet": True, "noplaylist": True, "skip_download": True}
+    if COOKIES_FILE:
+        opts["cookiefile"] = COOKIES_FILE
+    if PROXY:
+        opts["proxy"] = PROXY
+
     try:
-        if q.message.photo:
-            await q.edit_message_caption(caption=text, parse_mode=H, reply_markup=kb)
-        else:
-            await q.edit_message_text(text, parse_mode=H, reply_markup=kb, disable_web_page_preview=True)
+        with yt_dlp.YoutubeDL(opts) as y:
+            info = y.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
+    except Exception as e:
+        raise HTTPException(502, f"Extraction failed: {str(e)[:200]}")
+
+    if kind == "live" and not info.get("is_live"):
+        raise HTTPException(400, "Ye video live nahi hai")
+
+    url = info.get("url") or (info.get("requested_formats") or [{}])[0].get("url")
+    if not url:
+        raise HTTPException(502, "Stream URL nahi mila")
+
+    data = {
+        "id": video_id,
+        "title": info.get("title"),
+        "duration": info.get("duration"),
+        "thumbnail": info.get("thumbnail"),
+        "is_live": bool(info.get("is_live")),
+        "url": url,
+        "headers": info.get("http_headers") or {},
+    }
+    cache[ck] = (time.time() + CACHE_TTL, data)
+    return {**data, "cached": False}
+
+
+def valid_id(video_id):
+    if not VID_RE.match(video_id):
+        raise HTTPException(400, "Invalid video id")
+
+
+# ---------------- PUBLIC API ----------------
+@app.get("/api/audio/{video_id}")
+def audio(video_id: str, key: str = Query(None), x_api_key: str = Header(None)):
+    k = key or x_api_key
+    valid_id(video_id)
+    consume(k, "audio")
+    try:
+        return extract(video_id, "audio")
+    except HTTPException:
+        refund(k, "audio")
+        raise
+
+
+@app.get("/api/video/{video_id}")
+def video(video_id: str, key: str = Query(None), x_api_key: str = Header(None)):
+    k = key or x_api_key
+    valid_id(video_id)
+    consume(k, "video")
+    try:
+        return extract(video_id, "video")
+    except HTTPException:
+        refund(k, "video")
+        raise
+
+
+@app.get("/api/live/{live_video_id}")
+def live(live_video_id: str, key: str = Query(None), x_api_key: str = Header(None)):
+    k = key or x_api_key
+    valid_id(live_video_id)
+    consume(k, "video")  # live video quota se count hota hai
+    try:
+        return extract(live_video_id, "live")
+    except HTTPException:
+        refund(k, "video")
+        raise
+
+
+@app.get("/api/me")
+def me(key: str = Query(None), x_api_key: str = Header(None)):
+    with lock:
+        r = get_row(key or x_api_key)
+    return {
+        "audio": {"used": r["audio_used"], "limit": r["audio_limit"]},
+        "video": {"used": r["video_used"], "limit": r["video_limit"]},
+        "coins": round(r["coins"], 4),
+        "use_coins": bool(r["use_coins"]),
+        "coins_spent_today": round(r["coins_spent"], 4),
+        "resets_at": "00:00 IST",
+    }
+
+
+@app.post("/api/coins/toggle")
+def toggle_coins(enabled: bool, key: str = Query(None), x_api_key: str = Header(None)):
+    k = key or x_api_key
+    with lock:
+        get_row(k)
+        db.execute("UPDATE keys SET use_coins=? WHERE key=?", (int(enabled), k))
+        db.commit()
+    return {"use_coins": enabled}
+
+
+@app.post("/api/reset-key")
+def reset_key(key: str = Query(None), x_api_key: str = Header(None)):
+    """Purani key ki jagah nayi key (usage/coins carry ho jaate hain)."""
+    old = key or x_api_key
+    new = KEY_PREFIX + secrets.token_hex(16)
+    with lock:
+        get_row(old)
+        db.execute("UPDATE keys SET key=? WHERE key=?", (new, old))
+        db.commit()
+    return {"key": new}
+
+
+# ---------------- ADMIN ----------------
+def admin(x_admin_key):
+    if x_admin_key != ADMIN_KEY:
+        raise HTTPException(403, "Forbidden")
+
+
+@app.post("/admin/create-key")
+def create_key(owner: str = "user", x_admin_key: str = Header(None)):
+    admin(x_admin_key)
+    k = KEY_PREFIX + secrets.token_hex(16)
+    with lock:
+        db.execute(
+            "INSERT INTO keys (key, owner, audio_limit, video_limit, reset_date, created_at) VALUES (?,?,?,?,?,?)",
+            (k, owner, AUDIO_LIMIT, VIDEO_LIMIT, today_ist(), datetime.now(IST).isoformat()),
+        )
+        db.commit()
+    return {"key": k, "owner": owner}
+
+
+@app.post("/admin/add-coins")
+def add_coins(key: str, amount: float, x_admin_key: str = Header(None)):
+    admin(x_admin_key)
+    with lock:
+        get_row(key)
+        db.execute("UPDATE keys SET coins=coins+? WHERE key=?", (amount, key))
+        db.commit()
+    return {"ok": True}
+
+
+@app.get("/")
+def root():
+    return {"status": "ok", "docs": "/docs"}
+
+
+# ---------------- BOOT KEY (restart par key na ude) ----------------
+if BOOT_KEY:
+    db.execute(
+        "INSERT OR IGNORE INTO keys (key, owner, audio_limit, video_limit, reset_date, created_at) VALUES (?,?,?,?,?,?)",
+        (BOOT_KEY, "boot", AUDIO_LIMIT, VIDEO_LIMIT, today_ist(), datetime.now(IST).isoformat()),
+    )
+    db.commit()
+
+
+# ---------------- /download : file bhejna (bot ke liye) ----------------
+import glob
+import tempfile
+from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
+
+DL_DIR = os.path.join(tempfile.gettempdir(), "mdl")
+os.makedirs(DL_DIR, exist_ok=True)
+
+
+def parse_id(s):
+    s = (s or "").strip()
+    if VID_RE.match(s):
+        return s
+    m = re.search(r"(?:v=|youtu\.be/|/shorts/|/live/|/embed/)([\w-]{11})", s)
+    if m:
+        return m.group(1)
+    raise HTTPException(400, "Invalid video id/url")
+
+
+def find_file(kind, vid):
+    files = [p for p in glob.glob(os.path.join(DL_DIR, f"{kind}_{vid}.*")) if not p.endswith((".part", ".ytdl"))]
+    return files[0] if files else None
+
+
+CLIENT_TRIES = [None, ["tv"], ["android_vr"], ["mweb"], ["ios"]]
+
+
+def find_js_runtime():
+    """deno/node/bun dhundho (pip wala nodejs-wheel-binaries bhi)."""
+    for rt in ("deno", "node", "bun"):
+        p = shutil.which(rt)
+        if p:
+            return rt, p
+    cand = os.path.join(os.path.dirname(sys.executable), "node")
+    if os.path.exists(cand):
+        return "node", cand
+    try:
+        import nodejs_wheel
+        base = os.path.dirname(nodejs_wheel.__file__)
+        for sub in ("bin/node", "node", "bin/node.exe"):
+            c = os.path.join(base, sub)
+            if os.path.exists(c):
+                return "node", c
     except Exception:
-        pass  # ignore if the same content is tapped again
+        pass
+    return None, None
 
 
-async def getkey(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    if not await private_only(update):
-        return
-    key, new = get_or_create(update.effective_user.id)
-    r = row_of(update.effective_user.id)
-    await update.message.reply_text(
-        sc(("✅ Your new key has been created:\n" if new else "🔑 Your key:\n")
-        + f"<code>{key}</code>\n\n"
-        + usage_text(r)
-        + "\n\n⚠️ Do not share this key with anyone. If it leaks, use /resetkey."),
-        parse_mode=H,
+def js_runtime_opts():
+    rt, path = find_js_runtime()
+    opts = {"remote_components": ["ejs:github"]}
+    if rt:
+        opts["js_runtimes"] = {rt: {"path": path}}
+    return opts
+
+
+def fetch_file(vid, kind):
+    """yt-dlp se file download karke path return karo (kai YouTube clients try karta hai)."""
+    existing = find_file(kind, vid)
+    if existing and os.path.getsize(existing) > 0:
+        return existing
+    fmt = {
+        "audio": "bestaudio[ext=m4a][abr<=130]/bestaudio[ext=m4a]/bestaudio/best",
+        "video": "best[height<=720][ext=mp4]/best[ext=mp4]/best",
+    }[kind]
+    last_err = None
+    tries = CLIENT_TRIES
+    if good_client["set"]:  # jo client pichli baar chala, use pehle try karo
+        tries = [good_client["v"]] + [c for c in CLIENT_TRIES if c != good_client["v"]]
+    cleanup_cache()
+    for clients in tries:
+        opts = {
+            "format": fmt,
+            "outtmpl": os.path.join(DL_DIR, f"{kind}_{vid}.%(ext)s"),
+            "quiet": True,
+            "noplaylist": True,
+            **js_runtime_opts(),
+        }
+        if clients:
+            opts["extractor_args"] = {"youtube": {"player_client": clients}}
+        if COOKIES_FILE:
+            opts["cookiefile"] = COOKIES_FILE
+        if PROXY:
+            opts["proxy"] = PROXY
+        try:
+            with yt_dlp.YoutubeDL(opts) as y:
+                y.download([f"https://www.youtube.com/watch?v={vid}"])
+            path = find_file(kind, vid)
+            if path and os.path.getsize(path) > 0:
+                good_client["v"], good_client["set"] = clients, True
+                return path
+        except Exception as e:
+            last_err = e
+            print(f"[DOWNLOAD TRY FAIL] {vid} client={clients}: {str(e)[:200]}", flush=True)
+    raise HTTPException(502, f"Download failed: {str(last_err)[:300]}")
+
+
+good_client = {"v": None, "set": False}
+CACHE_TTL_FILES = int(os.getenv("FILE_CACHE_TTL", "3600"))   # seconds
+CACHE_MAX_MB = int(os.getenv("FILE_CACHE_MB", "300"))
+
+
+def cleanup_cache():
+    """Purani files hatao (time ya size limit ke hisaab se)."""
+    try:
+        files = []
+        for p in glob.glob(os.path.join(DL_DIR, "*")):
+            if p.endswith((".part", ".ytdl")):
+                continue
+            files.append((os.path.getmtime(p), os.path.getsize(p), p))
+        now = time.time()
+        for m, sz, p in list(files):
+            if now - m > CACHE_TTL_FILES:
+                os.remove(p)
+                files.remove((m, sz, p))
+        files.sort()
+        total = sum(sz for _, sz, _ in files)
+        while files and total > CACHE_MAX_MB * 1024 * 1024:
+            m, sz, p = files.pop(0)
+            os.remove(p)
+            total -= sz
+    except Exception as e:
+        print(f"[CACHE] cleanup error: {e}", flush=True)
+
+
+@app.get("/download")
+async def download(
+    url: str,
+    type: str = "audio",
+    api_key: str = Query(None),
+    key: str = Query(None),
+    x_api_key: str = Header(None),
+):
+    k = api_key or key or x_api_key
+    kind = "video" if type == "video" else "audio"
+    vid = parse_id(url)
+    consume(k, kind)
+    try:
+        path = await run_in_threadpool(fetch_file, vid, kind)
+    except HTTPException:
+        refund(k, kind)
+        raise
+    ext = os.path.splitext(path)[1].lstrip(".") or ("mp4" if kind == "video" else "m4a")
+    media = "video/mp4" if kind == "video" else "audio/mp4"
+    return FileResponse(
+        path,
+        media_type=media,
+        filename=f"{vid}.{ext}",
     )
 
 
-async def usage(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    r = row_of(update.effective_user.id)
-    await update.message.reply_text(sc("📊 <b>Today's usage</b>\n\n" + usage_text(r)), parse_mode=H)
+@app.get("/admin/diag")
+def diag(x_admin_key: str = Header(None)):
+    admin(x_admin_key)
+    return {
+        "yt_dlp": yt_dlp.version.__version__,
+        "js_runtime": find_js_runtime(),
+        "cookies_loaded": bool(COOKIES_FILE),
+        "cookies_size": os.path.getsize(COOKIES_FILE) if COOKIES_FILE else 0,
+        "proxy": bool(PROXY),
+    }
 
 
-async def api_info(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(
-        sc("<b>Endpoints</b>\n"
-        f"<code>{PUBLIC_URL}/api/audio/{{video_id}}</code>\n"
-        f"<code>{PUBLIC_URL}/api/video/{{video_id}}</code>\n"
-        f"<code>{PUBLIC_URL}/api/live/{{live_video_id}}</code>\n"
-        f"<code>{PUBLIC_URL}/download?url={{video_id}}&amp;type=audio&amp;api_key=KEY</code> (file)\n\n"
-        "Key: <code>?key=KEY</code> or header <code>X-API-Key</code>"),
-        parse_mode=H,
-    )
-
-
-async def resetkey(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    if not await private_only(update):
-        return
-    m = core()
-    uid = update.effective_user.id
-    get_or_create(uid)
-    new = m.KEY_PREFIX + secrets.token_hex(16)
-    with m.lock:
-        m.db.execute("UPDATE keys SET key=? WHERE owner=?", (new, f"tg:{uid}"))
-        m.db.commit()
-    await update.message.reply_text(
-        sc(f"🔄 New key:\n<code>{new}</code>\n\nYour old key no longer works."), parse_mode=H
-    )
-
-
-async def coins(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    arg = (ctx.args[0].lower() if ctx.args else "")
-    if arg not in ("on", "off"):
-        return await update.message.reply_text(sc("Use: /coins on or /coins off"))
-    m = core()
-    get_or_create(update.effective_user.id)
-    with m.lock:
-        m.db.execute("UPDATE keys SET use_coins=? WHERE owner=?", (1 if arg == "on" else 0, f"tg:{update.effective_user.id}"))
-        m.db.commit()
-    await update.message.reply_text(sc(f"🪙 Coins overflow: <b>{arg.upper()}</b>"), parse_mode=H)
-
-
-# ---------- admin commands ----------
-def is_admin(update: Update):
-    return update.effective_user.id in ADMIN_IDS
-
-
-async def addcoins(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    if not is_admin(update):
+# ---------------- TELEGRAM KEY-BOT (optional) ----------------
+@app.on_event("startup")
+async def start_tg_bot():
+    token = os.getenv("TG_BOT_TOKEN")
+    if not token:
         return
     try:
-        uid, amt = int(ctx.args[0]), float(ctx.args[1])
-    except Exception:
-        return await update.message.reply_text(sc("Use: /addcoins <user_id> <amount>"))
-    m = core()
-    get_or_create(uid)
-    with m.lock:
-        m.db.execute("UPDATE keys SET coins=coins+? WHERE owner=?", (amt, f"tg:{uid}"))
-        m.db.commit()
-    await update.message.reply_text(sc(f"✅ {amt} coins added (user {uid})."))
+        import tgbot
+        app.state.tg = await tgbot.start_bot(token)
+        print("[TG BOT] started", flush=True)
+    except Exception as e:
+        print(f"[TG BOT] start failed: {e}", flush=True)
 
 
-async def stats(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    if not is_admin(update):
-        return
-    m = core()
-    with m.lock:
-        total = m.db.execute("SELECT COUNT(*) c FROM keys").fetchone()["c"]
-        a = m.db.execute("SELECT COALESCE(SUM(audio_used),0) s FROM keys").fetchone()["s"]
-        v = m.db.execute("SELECT COALESCE(SUM(video_used),0) s FROM keys").fetchone()["s"]
-    await update.message.reply_text(sc(f"👥 Users/keys: {total}\n🎧 Audio today: {a}\n🎬 Video today: {v}"))
-
-
-# ---------- start / stop ----------
-async def start_bot(token):
-    app = Application.builder().token(token).build()
-    for name, fn in [
-        ("start", start), ("help", start), ("getkey", getkey), ("mykey", getkey),
-        ("usage", usage), ("api", api_info), ("resetkey", resetkey), ("coins", coins),
-        ("addcoins", addcoins), ("stats", stats),
-    ]:
-        app.add_handler(CommandHandler(name, fn))
-    app.add_handler(CallbackQueryHandler(start_buttons, pattern=r"^st:"))
-    await app.initialize()
-    await app.start()
-    await app.updater.start_polling(drop_pending_updates=True)
-    return app
-
-
-async def stop_bot(app):
-    await app.updater.stop()
-    await app.stop()
-    await app.shutdown()
-  
+@app.on_event("shutdown")
+async def stop_tg_bot():
+    tg = getattr(app.state, "tg", None)
+    if tg:
+        try:
+            import tgbot
+            await tgbot.stop_bot(tg)
+        except Exception:
+            pass
