@@ -44,19 +44,19 @@ FEATURES_TEXT = (
 
 COMMANDS_TEXT = (
     "📜 <b>Commands</b>\n\n"
-    "/getkey - apni API key lo\n"
-    "/usage - aaj ka usage\n"
-    "/api - endpoints aur example\n"
-    "/resetkey - nayi key banao\n"
-    "/coins on|off - free limit ke baad coins use karo"
+    "/getkey - ɢᴇᴛ ʏᴏᴜʀ ᴀᴘɪ ᴋᴇʏ\n"
+    "/usage - ᴀᴘɪ ᴋᴇʏ ᴜsᴀɢᴇ\n"
+    "/api - ᴇɴᴅᴘᴏɪɴᴛs ᴀɴᴅ ᴇxᴀᴍᴘʟᴇ\n"
+    "/resetkey - ʀᴇsᴇᴛ ʏᴏᴜʀ ᴀᴘɪ ᴋᴇʏ \n"
+    "/coins on|off - ᴀғᴛᴇʀ ʟɪᴍɪᴛ ᴏᴠᴇʀ ᴜsᴇ ᴄᴏɪɴs"
 )
 
 
 def main_buttons():
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("✨ Features", callback_data="st:features"),
-         InlineKeyboardButton("📜 Commands", callback_data="st:commands")],
-        [InlineKeyboardButton("🔑 Get Key", callback_data="st:getkey")],
+        [InlineKeyboardButton("✨ ғᴇᴀᴛᴜʀᴇs", callback_data="st:features"),
+         InlineKeyboardButton("📜 ᴄᴏᴍᴍᴀɴᴅs", callback_data="st:commands")],
+        [InlineKeyboardButton("🔑 ɢᴇᴛ ᴋᴇʏ", callback_data="st:getkey")],
     ])
 
 
