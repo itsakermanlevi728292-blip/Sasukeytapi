@@ -12,9 +12,9 @@ ADMIN_IDS = {int(x) for x in os.getenv("TG_ADMIN_IDS", "").replace(" ", "").spli
 H = ParseMode.HTML
 
 # Apna Telegram username (bina @ ke) env me daalo ya yahin likh do
-OWNER_USERNAME = os.getenv("OWNER_USERNAME", "YOUR_USERNAME")
+OWNER_USERNAME = os.getenv("OWNER_USERNAME", "sasuke_qt")
 # Image: tgbot.py ke saath "start.jpg" naam se rakho (ya START_IMAGE env me path do)
-START_IMAGE = os.getenv("START_IMAGE", os.path.join(os.path.dirname(os.path.abspath(__file__)), "start.jpg"))
+START_IMAGE = os.getenv("START_IMAGE", os.path.join(os.path.dirname(os.path.abspath(__file__)), "https://files.catbox.moe/1gvirw.jpg"))
 
 START_CAPTION = f"""✦ ʜᴇʏ ʙᴀʙʏ! ᴡᴇʟᴄᴏᴍᴇ ᴛᴏ ᴀᴘɪ ᴋᴇʏ ʙᴏᴛ ⚡
 
