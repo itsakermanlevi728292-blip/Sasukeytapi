@@ -6,7 +6,6 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-import httpx
 import yt_dlp
 from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.responses import StreamingResponse
@@ -260,7 +259,16 @@ if BOOT_KEY:
     db.commit()
 
 
-# ---------------- /download : file proxy (bot ke liye) ----------------
+# ---------------- /download : file bhejna (bot ke liye) ----------------
+import glob
+import tempfile
+from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
+
+DL_DIR = os.path.join(tempfile.gettempdir(), "mdl")
+os.makedirs(DL_DIR, exist_ok=True)
+
+
 def parse_id(s):
     s = (s or "").strip()
     if VID_RE.match(s):
@@ -271,21 +279,47 @@ def parse_id(s):
     raise HTTPException(400, "Invalid video id/url")
 
 
-async def proxy_stream(url, headers):
-    hdrs = {k: v for k, v in (headers or {}).items() if k.lower() in ("user-agent", "accept-language")}
-    async with httpx.AsyncClient(timeout=60, follow_redirects=True) as c:
-        start, total = 0, None
-        while total is None or start < total:
-            r = await c.get(url, headers={**hdrs, "Range": f"bytes={start}-{start + CHUNK - 1}"})
-            if r.status_code == 200:      # server ne range support nahi kiya
-                yield r.content
-                return
-            if r.status_code != 206 or not r.content:
-                return
-            tail = r.headers.get("content-range", "").split("/")[-1]
-            total = int(tail) if tail.isdigit() else start + len(r.content)
-            yield r.content
-            start += len(r.content)
+def find_file(kind, vid):
+    files = [p for p in glob.glob(os.path.join(DL_DIR, f"{kind}_{vid}.*")) if not p.endswith((".part", ".ytdl"))]
+    return files[0] if files else None
+
+
+def fetch_file(vid, kind):
+    """yt-dlp se file download karke path return karo."""
+    existing = find_file(kind, vid)
+    if existing and os.path.getsize(existing) > 0:
+        return existing
+    fmt = {
+        "audio": "bestaudio[ext=m4a]/bestaudio/best",
+        "video": "best[height<=720][ext=mp4]/best[ext=mp4]/best",
+    }[kind]
+    opts = {
+        "format": fmt,
+        "outtmpl": os.path.join(DL_DIR, f"{kind}_{vid}.%(ext)s"),
+        "quiet": True,
+        "noplaylist": True,
+    }
+    if COOKIES_FILE:
+        opts["cookiefile"] = COOKIES_FILE
+    if PROXY:
+        opts["proxy"] = PROXY
+    try:
+        with yt_dlp.YoutubeDL(opts) as y:
+            y.download([f"https://www.youtube.com/watch?v={vid}"])
+    except Exception as e:
+        print(f"[DOWNLOAD FAIL] {vid}: {e}")
+        raise HTTPException(502, f"Download failed: {str(e)[:300]}")
+    path = find_file(kind, vid)
+    if not path or os.path.getsize(path) == 0:
+        raise HTTPException(502, "Download failed: empty file")
+    return path
+
+
+def remove_file(path):
+    try:
+        os.remove(path)
+    except Exception:
+        pass
 
 
 @app.get("/download")
@@ -301,14 +335,15 @@ async def download(
     vid = parse_id(url)
     consume(k, kind)
     try:
-        data = await run_in_threadpool(extract, vid, kind)
+        path = await run_in_threadpool(fetch_file, vid, kind)
     except HTTPException:
         refund(k, kind)
         raise
+    ext = os.path.splitext(path)[1].lstrip(".") or ("mp4" if kind == "video" else "m4a")
     media = "video/mp4" if kind == "video" else "audio/mp4"
-    ext = "mp4" if kind == "video" else "m4a"
-    return StreamingResponse(
-        proxy_stream(data["url"], data.get("headers")),
+    return FileResponse(
+        path,
         media_type=media,
-        headers={"Content-Disposition": f'attachment; filename="{vid}.{ext}"'},
+        filename=f"{vid}.{ext}",
+        background=BackgroundTask(remove_file, path),
     )
