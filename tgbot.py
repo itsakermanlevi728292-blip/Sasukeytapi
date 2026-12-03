@@ -3,13 +3,65 @@ import os
 import secrets
 from datetime import datetime
 
-from telegram import Update
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
-from telegram.ext import Application, CommandHandler, ContextTypes
+from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
 
 PUBLIC_URL = os.getenv("PUBLIC_URL", "https://sasukeytapi.onrender.com")
 ADMIN_IDS = {int(x) for x in os.getenv("TG_ADMIN_IDS", "").replace(" ", "").split(",") if x.isdigit()}
 H = ParseMode.HTML
+
+# Apna Telegram username (bina @ ke) env me daalo ya yahin likh do
+OWNER_USERNAME = os.getenv("OWNER_USERNAME", "YOUR_USERNAME")
+# Image: tgbot.py ke saath "start.jpg" naam se rakho (ya START_IMAGE env me path do)
+START_IMAGE = os.getenv("START_IMAGE", os.path.join(os.path.dirname(os.path.abspath(__file__)), "start.jpg"))
+
+START_CAPTION = f"""✦ ʜᴇʏ ʙᴀʙʏ! ᴡᴇʟᴄᴏᴍᴇ ᴛᴏ ᴀᴘɪ ᴋᴇʏ ʙᴏᴛ ⚡
+
+╭───────────────
+│ ✧ ᴘᴏᴡᴇʀꜰᴜʟ ᴀᴘɪ ᴋᴇʏ ᴍᴀɴᴀɢᴇᴍᴇɴᴛ ʙᴏᴛ.
+│ ✧ ꜰᴀꜱᴛ & ꜱᴍᴏᴏᴛʜ ᴀᴘɪ ɢᴇɴᴇʀᴀᴛɪᴏɴ.
+│ ✧ ꜱᴇᴄᴜʀᴇ ᴀɴᴅ ʀᴇʟɪᴀʙʟᴇ ᴀᴘɪ ᴀᴄᴄᴇꜱꜱ.
+│ ✧ ᴇᴀꜱʏ ᴛᴏ ᴜꜱᴇ ᴡɪᴛʜ ꜱɪᴍᴘʟᴇ ᴄᴏᴍᴍᴀɴᴅꜱ.
+│ ✧ 24/7 ꜱᴍᴏᴏᴛʜ ʙᴏᴛ ꜱᴇʀᴠɪᴄᴇ.
+╰───────────────
+
+❖ ᴄʟɪᴄᴋ ᴛʜᴇ ʙᴜᴛᴛᴏɴꜱ ʙᴇʟᴏᴡ ᴛᴏ ᴇxᴘʟᴏʀᴇ ᴍʏ ꜰᴇᴀᴛᴜʀᴇꜱ ᴀɴᴅ ᴄᴏᴍᴍᴀɴᴅꜱ.
+
+⚡ ᴘᴏᴡᴇʀᴇᴅ ʙʏ : <a href="https://t.me/{OWNER_USERNAME}">ѕαѕυкє</a>
+
+♡ ᴛʜᴀɴᴋꜱ ꜰᴏʀ ᴜꜱɪɴɢ ᴏᴜʀ ʙᴏᴛ!"""
+
+FEATURES_TEXT = (
+    "✨ <b>Features</b>\n\n"
+    "🎧 Audio stream/download API\n"
+    "🎬 Video stream/download API\n"
+    "📡 Live stream support\n"
+    "🔑 Personal API key + daily limit\n"
+    "🪙 Coins se extra usage\n"
+    "🔄 Daily reset 00:00 IST"
+)
+
+COMMANDS_TEXT = (
+    "📜 <b>Commands</b>\n\n"
+    "/getkey - apni API key lo\n"
+    "/usage - aaj ka usage\n"
+    "/api - endpoints aur example\n"
+    "/resetkey - nayi key banao\n"
+    "/coins on|off - free limit ke baad coins use karo"
+)
+
+
+def main_buttons():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("✨ Features", callback_data="st:features"),
+         InlineKeyboardButton("📜 Commands", callback_data="st:commands")],
+        [InlineKeyboardButton("🔑 Get Key", callback_data="st:getkey")],
+    ])
+
+
+def back_buttons():
+    return InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Back", callback_data="st:home")]])
 
 
 def core():
@@ -60,17 +112,45 @@ async def private_only(update: Update):
 
 # ---------- user commands ----------
 async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    name = update.effective_user.first_name
-    await update.message.reply_text(
-        f"👋 Hi <b>{name}</b>!\n\n"
-        "Main tumhe <b>Music API key</b> deta hoon (audio/video/live stream).\n\n"
-        "/getkey - apni API key lo\n"
-        "/usage - aaj ka usage\n"
-        "/api - endpoints aur example\n"
-        "/resetkey - nayi key banao\n"
-        "/coins on|off - free limit ke baad coins use karo",
-        parse_mode=H,
-    )
+    if os.path.exists(START_IMAGE):
+        with open(START_IMAGE, "rb") as img:
+            await update.message.reply_photo(
+                photo=img, caption=START_CAPTION, parse_mode=H, reply_markup=main_buttons()
+            )
+    else:  # image na mile to sirf text
+        await update.message.reply_text(
+            START_CAPTION, parse_mode=H, reply_markup=main_buttons(), disable_web_page_preview=True
+        )
+
+
+async def start_buttons(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query
+    action = q.data.split(":", 1)[1]
+    if action == "getkey":
+        if q.message.chat.type != "private":
+            return await q.answer("🔒 Key sirf DM me milti hai. Mujhe private me /getkey bhejo.", show_alert=True)
+        await q.answer()
+        key, new = get_or_create(q.from_user.id)
+        r = row_of(q.from_user.id)
+        return await q.message.reply_text(
+            ("✅ Teri nayi key ban gayi:\n" if new else "🔑 Teri key:\n")
+            + f"<code>{key}</code>\n\n" + usage_text(r)
+            + "\n\n⚠️ Ye key kisi ko mat dena. Leak ho to /resetkey.",
+            parse_mode=H,
+        )
+    await q.answer()
+    text, kb = {
+        "features": (FEATURES_TEXT, back_buttons()),
+        "commands": (COMMANDS_TEXT, back_buttons()),
+        "home": (START_CAPTION, main_buttons()),
+    }[action]
+    try:
+        if q.message.photo:
+            await q.edit_message_caption(caption=text, parse_mode=H, reply_markup=kb)
+        else:
+            await q.edit_message_text(text, parse_mode=H, reply_markup=kb, disable_web_page_preview=True)
+    except Exception:
+        pass  # same content pe tap ho to ignore
 
 
 async def getkey(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -171,6 +251,7 @@ async def start_bot(token):
         ("addcoins", addcoins), ("stats", stats),
     ]:
         app.add_handler(CommandHandler(name, fn))
+    app.add_handler(CallbackQueryHandler(start_buttons, pattern=r"^st:"))
     await app.initialize()
     await app.start()
     await app.updater.start_polling(drop_pending_updates=True)
