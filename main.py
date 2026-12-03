@@ -335,11 +335,15 @@ def fetch_file(vid, kind):
     if existing and os.path.getsize(existing) > 0:
         return existing
     fmt = {
-        "audio": "bestaudio[ext=m4a]/bestaudio/best",
+        "audio": "bestaudio[ext=m4a][abr<=130]/bestaudio[ext=m4a]/bestaudio/best",
         "video": "best[height<=720][ext=mp4]/best[ext=mp4]/best",
     }[kind]
     last_err = None
-    for clients in CLIENT_TRIES:
+    tries = CLIENT_TRIES
+    if good_client["set"]:  # jo client pichli baar chala, use pehle try karo
+        tries = [good_client["v"]] + [c for c in CLIENT_TRIES if c != good_client["v"]]
+    cleanup_cache()
+    for clients in tries:
         opts = {
             "format": fmt,
             "outtmpl": os.path.join(DL_DIR, f"{kind}_{vid}.%(ext)s"),
@@ -358,6 +362,7 @@ def fetch_file(vid, kind):
                 y.download([f"https://www.youtube.com/watch?v={vid}"])
             path = find_file(kind, vid)
             if path and os.path.getsize(path) > 0:
+                good_client["v"], good_client["set"] = clients, True
                 return path
         except Exception as e:
             last_err = e
@@ -365,11 +370,32 @@ def fetch_file(vid, kind):
     raise HTTPException(502, f"Download failed: {str(last_err)[:300]}")
 
 
-def remove_file(path):
+good_client = {"v": None, "set": False}
+CACHE_TTL_FILES = int(os.getenv("FILE_CACHE_TTL", "3600"))   # seconds
+CACHE_MAX_MB = int(os.getenv("FILE_CACHE_MB", "300"))
+
+
+def cleanup_cache():
+    """Purani files hatao (time ya size limit ke hisaab se)."""
     try:
-        os.remove(path)
-    except Exception:
-        pass
+        files = []
+        for p in glob.glob(os.path.join(DL_DIR, "*")):
+            if p.endswith((".part", ".ytdl")):
+                continue
+            files.append((os.path.getmtime(p), os.path.getsize(p), p))
+        now = time.time()
+        for m, sz, p in list(files):
+            if now - m > CACHE_TTL_FILES:
+                os.remove(p)
+                files.remove((m, sz, p))
+        files.sort()
+        total = sum(sz for _, sz, _ in files)
+        while files and total > CACHE_MAX_MB * 1024 * 1024:
+            m, sz, p = files.pop(0)
+            os.remove(p)
+            total -= sz
+    except Exception as e:
+        print(f"[CACHE] cleanup error: {e}", flush=True)
 
 
 @app.get("/download")
@@ -395,7 +421,6 @@ async def download(
         path,
         media_type=media,
         filename=f"{vid}.{ext}",
-        background=BackgroundTask(remove_file, path),
     )
 
 
@@ -409,3 +434,28 @@ def diag(x_admin_key: str = Header(None)):
         "cookies_size": os.path.getsize(COOKIES_FILE) if COOKIES_FILE else 0,
         "proxy": bool(PROXY),
     }
+
+
+# ---------------- TELEGRAM KEY-BOT (optional) ----------------
+@app.on_event("startup")
+async def start_tg_bot():
+    token = os.getenv("TG_BOT_TOKEN")
+    if not token:
+        return
+    try:
+        import tgbot
+        app.state.tg = await tgbot.start_bot(token)
+        print("[TG BOT] started", flush=True)
+    except Exception as e:
+        print(f"[TG BOT] start failed: {e}", flush=True)
+
+
+@app.on_event("shutdown")
+async def stop_tg_bot():
+    tg = getattr(app.state, "tg", None)
+    if tg:
+        try:
+            import tgbot
+            await tgbot.stop_bot(tg)
+        except Exception:
+            pass
