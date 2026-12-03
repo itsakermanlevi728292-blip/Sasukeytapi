@@ -13,8 +13,8 @@ H = ParseMode.HTML
 
 # Apna Telegram username (bina @ ke) env me daalo ya yahin likh do
 OWNER_USERNAME = os.getenv("OWNER_USERNAME", "sasuke_qt")
-# Image: tgbot.py ke saath "start.jpg" naam se rakho (ya START_IMAGE env me path do)
-START_IMAGE = os.getenv("START_IMAGE", os.path.join(os.path.dirname(os.path.abspath(__file__)), "https://files.catbox.moe/1gvirw.jpg"))
+# Image: direct link ya local file path (START_IMAGE env se bhi de sakte ho)
+START_IMAGE = os.getenv("START_IMAGE", "https://files.catbox.moe/1gvirw.jpg")
 
 START_CAPTION = f"""✦ ʜᴇʏ ʙᴀʙʏ! ᴡᴇʟᴄᴏᴍᴇ ᴛᴏ ᴀᴘɪ ᴋᴇʏ ʙᴏᴛ ⚡
 
@@ -112,14 +112,24 @@ async def private_only(update: Update):
 
 # ---------- user commands ----------
 async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    if os.path.exists(START_IMAGE):
-        with open(START_IMAGE, "rb") as img:
+    try:
+        if START_IMAGE.startswith("http"):
             await update.message.reply_photo(
-                photo=img, caption=START_CAPTION, parse_mode=H, reply_markup=main_buttons()
+                photo=START_IMAGE, caption=START_CAPTION,
+                parse_mode=H, reply_markup=main_buttons(),
             )
-    else:  # image na mile to sirf text
+        elif os.path.exists(START_IMAGE):
+            with open(START_IMAGE, "rb") as img:
+                await update.message.reply_photo(
+                    photo=img, caption=START_CAPTION,
+                    parse_mode=H, reply_markup=main_buttons(),
+                )
+        else:
+            raise FileNotFoundError(START_IMAGE)
+    except Exception:  # image fail ho to text bhej do
         await update.message.reply_text(
-            START_CAPTION, parse_mode=H, reply_markup=main_buttons(), disable_web_page_preview=True
+            START_CAPTION, parse_mode=H, reply_markup=main_buttons(),
+            disable_web_page_preview=True,
         )
 
 
