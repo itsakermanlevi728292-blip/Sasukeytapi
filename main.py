@@ -2,6 +2,7 @@ import os
 import re
 import secrets
 import shutil
+import sys
 import sqlite3
 import threading
 import time
@@ -299,11 +300,33 @@ def find_file(kind, vid):
 CLIENT_TRIES = [None, ["tv"], ["android_vr"], ["mweb"], ["ios"]]
 
 
-def js_runtime_opts():
+def find_js_runtime():
+    """deno/node/bun dhundho (pip wala nodejs-wheel-binaries bhi)."""
     for rt in ("deno", "node", "bun"):
-        if shutil.which(rt):
-            return {"js_runtimes": {rt: {}}, "remote_components": ["ejs:github"]}
-    return {"remote_components": ["ejs:github"]}
+        p = shutil.which(rt)
+        if p:
+            return rt, p
+    cand = os.path.join(os.path.dirname(sys.executable), "node")
+    if os.path.exists(cand):
+        return "node", cand
+    try:
+        import nodejs_wheel
+        base = os.path.dirname(nodejs_wheel.__file__)
+        for sub in ("bin/node", "node", "bin/node.exe"):
+            c = os.path.join(base, sub)
+            if os.path.exists(c):
+                return "node", c
+    except Exception:
+        pass
+    return None, None
+
+
+def js_runtime_opts():
+    rt, path = find_js_runtime()
+    opts = {"remote_components": ["ejs:github"]}
+    if rt:
+        opts["js_runtimes"] = {rt: {"path": path}}
+    return opts
 
 
 def fetch_file(vid, kind):
@@ -381,9 +404,7 @@ def diag(x_admin_key: str = Header(None)):
     admin(x_admin_key)
     return {
         "yt_dlp": yt_dlp.version.__version__,
-        "node": shutil.which("node"),
-        "deno": shutil.which("deno"),
-        "bun": shutil.which("bun"),
+        "js_runtime": find_js_runtime(),
         "cookies_loaded": bool(COOKIES_FILE),
         "cookies_size": os.path.getsize(COOKIES_FILE) if COOKIES_FILE else 0,
         "proxy": bool(PROXY),
