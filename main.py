@@ -6,8 +6,11 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
+import httpx
 import yt_dlp
 from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi.responses import StreamingResponse
+from starlette.concurrency import run_in_threadpool
 
 # ---------------- CONFIG (env variables) ----------------
 ADMIN_KEY = os.getenv("ADMIN_KEY", "change-me-admin")   # admin endpoints ke liye
@@ -18,6 +21,8 @@ AUDIO_LIMIT = int(os.getenv("AUDIO_LIMIT", "500"))
 VIDEO_LIMIT = int(os.getenv("VIDEO_LIMIT", "50"))
 COIN_COST = 0.001
 CACHE_TTL = int(os.getenv("CACHE_TTL", "600"))          # seconds
+BOOT_KEY = os.getenv("BOOT_KEY")                        # optional: fixed key jo restart par bhi bani rahe
+CHUNK = 8 * 1024 * 1024                                 # proxy chunk size
 IST = timezone(timedelta(hours=5, minutes=30))
 VID_RE = re.compile(r"^[\w-]{11}$")
 
@@ -26,7 +31,6 @@ lock = threading.Lock()
 cache = {}  # (kind, video_id) -> (expires_at, data)
 
 # ---------------- DATABASE ----------------
-os.makedirs(os.path.dirname(os.path.abspath(DB_PATH)), exist_ok=True)
 db = sqlite3.connect(DB_PATH, check_same_thread=False)
 db.row_factory = sqlite3.Row
 db.execute("""
@@ -99,7 +103,7 @@ def extract(video_id, kind):
         return {**hit[1], "cached": True}
 
     fmt = {
-        "audio": "bestaudio/best",
+        "audio": "bestaudio[ext=m4a]/bestaudio/best",
         "video": "best[height<=720][ext=mp4]/best[ext=mp4]/best",
         "live": "best",
     }[kind]
@@ -129,6 +133,7 @@ def extract(video_id, kind):
         "thumbnail": info.get("thumbnail"),
         "is_live": bool(info.get("is_live")),
         "url": url,
+        "headers": info.get("http_headers") or {},
     }
     cache[ck] = (time.time() + CACHE_TTL, data)
     return {**data, "cached": False}
@@ -244,4 +249,66 @@ def add_coins(key: str, amount: float, x_admin_key: str = Header(None)):
 @app.get("/")
 def root():
     return {"status": "ok", "docs": "/docs"}
-      
+
+
+# ---------------- BOOT KEY (restart par key na ude) ----------------
+if BOOT_KEY:
+    db.execute(
+        "INSERT OR IGNORE INTO keys (key, owner, audio_limit, video_limit, reset_date, created_at) VALUES (?,?,?,?,?,?)",
+        (BOOT_KEY, "boot", AUDIO_LIMIT, VIDEO_LIMIT, today_ist(), datetime.now(IST).isoformat()),
+    )
+    db.commit()
+
+
+# ---------------- /download : file proxy (bot ke liye) ----------------
+def parse_id(s):
+    s = (s or "").strip()
+    if VID_RE.match(s):
+        return s
+    m = re.search(r"(?:v=|youtu\.be/|/shorts/|/live/|/embed/)([\w-]{11})", s)
+    if m:
+        return m.group(1)
+    raise HTTPException(400, "Invalid video id/url")
+
+
+async def proxy_stream(url, headers):
+    hdrs = {k: v for k, v in (headers or {}).items() if k.lower() in ("user-agent", "accept-language")}
+    async with httpx.AsyncClient(timeout=60, follow_redirects=True) as c:
+        start, total = 0, None
+        while total is None or start < total:
+            r = await c.get(url, headers={**hdrs, "Range": f"bytes={start}-{start + CHUNK - 1}"})
+            if r.status_code == 200:      # server ne range support nahi kiya
+                yield r.content
+                return
+            if r.status_code != 206 or not r.content:
+                return
+            tail = r.headers.get("content-range", "").split("/")[-1]
+            total = int(tail) if tail.isdigit() else start + len(r.content)
+            yield r.content
+            start += len(r.content)
+
+
+@app.get("/download")
+async def download(
+    url: str,
+    type: str = "audio",
+    api_key: str = Query(None),
+    key: str = Query(None),
+    x_api_key: str = Header(None),
+):
+    k = api_key or key or x_api_key
+    kind = "video" if type == "video" else "audio"
+    vid = parse_id(url)
+    consume(k, kind)
+    try:
+        data = await run_in_threadpool(extract, vid, kind)
+    except HTTPException:
+        refund(k, kind)
+        raise
+    media = "video/mp4" if kind == "video" else "audio/mp4"
+    ext = "mp4" if kind == "video" else "m4a"
+    return StreamingResponse(
+        proxy_stream(data["url"], data.get("headers")),
+        media_type=media,
+        headers={"Content-Disposition": f'attachment; filename="{vid}.{ext}"'},
+    )
