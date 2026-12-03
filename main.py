@@ -17,6 +17,28 @@ from starlette.concurrency import run_in_threadpool
 ADMIN_KEY = os.getenv("ADMIN_KEY", "change-me-admin")   # admin endpoints ke liye
 DB_PATH = os.getenv("DB_PATH", "api.db")                # Railway pe volume path do
 COOKIES_FILE = os.getenv("COOKIES_FILE")                # optional: cookies.txt
+COOKIES_CONTENT = os.getenv("COOKIES_CONTENT")          # Railway ke liye: cookies ka text seedha variable me
+if COOKIES_CONTENT and not COOKIES_FILE:
+    import tempfile as _tf0
+
+    def _normalize_cookies(text):
+        out = []
+        for line in text.replace("\r", "").split("\n"):
+            line = line.strip()
+            if not line:
+                continue
+            if line.startswith("#") and not line.startswith("#HttpOnly_"):
+                out.append(line)
+                continue
+            parts = line.split(None, 6)
+            out.append("\t".join(parts) if len(parts) == 7 else line)
+        if not out or not out[0].startswith("# Netscape"):
+            out.insert(0, "# Netscape HTTP Cookie File")
+        return "\n".join(out) + "\n"
+
+    COOKIES_FILE = os.path.join(_tf0.gettempdir(), "cookies_env.txt")
+    with open(COOKIES_FILE, "w") as _f:
+        _f.write(_normalize_cookies(COOKIES_CONTENT))
 if COOKIES_FILE:
     # Render ki secret file read-only hoti hai; yt-dlp ko writable copy chahiye
     import shutil
