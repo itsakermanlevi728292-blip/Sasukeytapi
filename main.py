@@ -15,6 +15,17 @@ from starlette.concurrency import run_in_threadpool
 ADMIN_KEY = os.getenv("ADMIN_KEY", "change-me-admin")   # admin endpoints ke liye
 DB_PATH = os.getenv("DB_PATH", "api.db")                # Railway pe volume path do
 COOKIES_FILE = os.getenv("COOKIES_FILE")                # optional: cookies.txt
+if COOKIES_FILE:
+    # Render ki secret file read-only hoti hai; yt-dlp ko writable copy chahiye
+    import shutil
+    import tempfile as _tf
+    if os.path.exists(COOKIES_FILE):
+        _copy = os.path.join(_tf.gettempdir(), "cookies.txt")
+        shutil.copy(COOKIES_FILE, _copy)
+        COOKIES_FILE = _copy
+    else:
+        print(f"[WARN] COOKIES_FILE nahi mili: {COOKIES_FILE}")
+        COOKIES_FILE = None
 PROXY = os.getenv("PROXY")                              # optional: http://user:pass@host:port
 AUDIO_LIMIT = int(os.getenv("AUDIO_LIMIT", "500"))
 VIDEO_LIMIT = int(os.getenv("VIDEO_LIMIT", "50"))
