@@ -26,6 +26,7 @@ lock = threading.Lock()
 cache = {}  # (kind, video_id) -> (expires_at, data)
 
 # ---------------- DATABASE ----------------
+os.makedirs(os.path.dirname(os.path.abspath(DB_PATH)), exist_ok=True)
 db = sqlite3.connect(DB_PATH, check_same_thread=False)
 db.row_factory = sqlite3.Row
 db.execute("""
