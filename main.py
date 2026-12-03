@@ -33,6 +33,7 @@ AUDIO_LIMIT = int(os.getenv("AUDIO_LIMIT", "500"))
 VIDEO_LIMIT = int(os.getenv("VIDEO_LIMIT", "50"))
 COIN_COST = 0.001
 CACHE_TTL = int(os.getenv("CACHE_TTL", "600"))          # seconds
+KEY_PREFIX = os.getenv("KEY_PREFIX", "Sasukebots")           # nayi keys ka shuruaati hissa
 BOOT_KEY = os.getenv("BOOT_KEY")                        # optional: fixed key jo restart par bhi bani rahe
 CHUNK = 8 * 1024 * 1024                                 # proxy chunk size
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -221,7 +222,7 @@ def toggle_coins(enabled: bool, key: str = Query(None), x_api_key: str = Header(
 def reset_key(key: str = Query(None), x_api_key: str = Header(None)):
     """Purani key ki jagah nayi key (usage/coins carry ho jaate hain)."""
     old = key or x_api_key
-    new = "music_" + secrets.token_hex(16)
+    new = KEY_PREFIX + secrets.token_hex(16)
     with lock:
         get_row(old)
         db.execute("UPDATE keys SET key=? WHERE key=?", (new, old))
@@ -238,7 +239,7 @@ def admin(x_admin_key):
 @app.post("/admin/create-key")
 def create_key(owner: str = "user", x_admin_key: str = Header(None)):
     admin(x_admin_key)
-    k = "music_" + secrets.token_hex(16)
+    k = KEY_PREFIX + secrets.token_hex(16)
     with lock:
         db.execute(
             "INSERT INTO keys (key, owner, audio_limit, video_limit, reset_date, created_at) VALUES (?,?,?,?,?,?)",
