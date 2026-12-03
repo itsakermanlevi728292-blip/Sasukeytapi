@@ -1,6 +1,7 @@
 import os
 import re
 import secrets
+import shutil
 import sqlite3
 import threading
 import time
@@ -295,8 +296,18 @@ def find_file(kind, vid):
     return files[0] if files else None
 
 
+CLIENT_TRIES = [None, ["tv"], ["android_vr"], ["mweb"], ["ios"]]
+
+
+def js_runtime_opts():
+    for rt in ("deno", "node", "bun"):
+        if shutil.which(rt):
+            return {"js_runtimes": {rt: {}}, "remote_components": ["ejs:github"]}
+    return {"remote_components": ["ejs:github"]}
+
+
 def fetch_file(vid, kind):
-    """yt-dlp se file download karke path return karo."""
+    """yt-dlp se file download karke path return karo (kai YouTube clients try karta hai)."""
     existing = find_file(kind, vid)
     if existing and os.path.getsize(existing) > 0:
         return existing
@@ -304,26 +315,31 @@ def fetch_file(vid, kind):
         "audio": "bestaudio[ext=m4a]/bestaudio/best",
         "video": "best[height<=720][ext=mp4]/best[ext=mp4]/best",
     }[kind]
-    opts = {
-        "format": fmt,
-        "outtmpl": os.path.join(DL_DIR, f"{kind}_{vid}.%(ext)s"),
-        "quiet": True,
-        "noplaylist": True,
-    }
-    if COOKIES_FILE:
-        opts["cookiefile"] = COOKIES_FILE
-    if PROXY:
-        opts["proxy"] = PROXY
-    try:
-        with yt_dlp.YoutubeDL(opts) as y:
-            y.download([f"https://www.youtube.com/watch?v={vid}"])
-    except Exception as e:
-        print(f"[DOWNLOAD FAIL] {vid}: {e}")
-        raise HTTPException(502, f"Download failed: {str(e)[:300]}")
-    path = find_file(kind, vid)
-    if not path or os.path.getsize(path) == 0:
-        raise HTTPException(502, "Download failed: empty file")
-    return path
+    last_err = None
+    for clients in CLIENT_TRIES:
+        opts = {
+            "format": fmt,
+            "outtmpl": os.path.join(DL_DIR, f"{kind}_{vid}.%(ext)s"),
+            "quiet": True,
+            "noplaylist": True,
+            **js_runtime_opts(),
+        }
+        if clients:
+            opts["extractor_args"] = {"youtube": {"player_client": clients}}
+        if COOKIES_FILE:
+            opts["cookiefile"] = COOKIES_FILE
+        if PROXY:
+            opts["proxy"] = PROXY
+        try:
+            with yt_dlp.YoutubeDL(opts) as y:
+                y.download([f"https://www.youtube.com/watch?v={vid}"])
+            path = find_file(kind, vid)
+            if path and os.path.getsize(path) > 0:
+                return path
+        except Exception as e:
+            last_err = e
+            print(f"[DOWNLOAD TRY FAIL] {vid} client={clients}: {str(e)[:200]}", flush=True)
+    raise HTTPException(502, f"Download failed: {str(last_err)[:300]}")
 
 
 def remove_file(path):
@@ -358,3 +374,17 @@ async def download(
         filename=f"{vid}.{ext}",
         background=BackgroundTask(remove_file, path),
     )
+
+
+@app.get("/admin/diag")
+def diag(x_admin_key: str = Header(None)):
+    admin(x_admin_key)
+    return {
+        "yt_dlp": yt_dlp.version.__version__,
+        "node": shutil.which("node"),
+        "deno": shutil.which("deno"),
+        "bun": shutil.which("bun"),
+        "cookies_loaded": bool(COOKIES_FILE),
+        "cookies_size": os.path.getsize(COOKIES_FILE) if COOKIES_FILE else 0,
+        "proxy": bool(PROXY),
+    }
