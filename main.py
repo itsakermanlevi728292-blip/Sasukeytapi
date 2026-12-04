@@ -301,7 +301,7 @@ import tempfile
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
-DL_DIR = os.path.join(tempfile.gettempdir(), "mdl")
+DL_DIR = os.getenv("CACHE_DIR") or os.path.join(tempfile.gettempdir(), "mdl")
 os.makedirs(DL_DIR, exist_ok=True)
 
 
@@ -354,8 +354,14 @@ def js_runtime_opts():
 
 def fetch_file(vid, kind):
     """yt-dlp se file download karke path return karo (kai YouTube clients try karta hai)."""
+    t0 = time.time()
     existing = find_file(kind, vid)
     if existing and os.path.getsize(existing) > 0:
+        try:
+            os.utime(existing, None)  # popular files cache me rahein
+        except Exception:
+            pass
+        print(f"[TIMING] CACHE HIT {kind} {vid}", flush=True)
         return existing
     fmt = {
         "audio": "bestaudio[ext=m4a][abr<=130]/bestaudio[ext=m4a]/bestaudio/best",
@@ -386,6 +392,8 @@ def fetch_file(vid, kind):
             path = find_file(kind, vid)
             if path and os.path.getsize(path) > 0:
                 good_client["v"], good_client["set"] = clients, True
+                print(f"[TIMING] {kind} {vid} client={clients} {time.time() - t0:.1f}s "
+                      f"size={os.path.getsize(path) / 1048576:.2f}MB", flush=True)
                 return path
         except Exception as e:
             last_err = e
@@ -394,8 +402,11 @@ def fetch_file(vid, kind):
 
 
 good_client = {"v": None, "set": False}
-CACHE_TTL_FILES = int(os.getenv("FILE_CACHE_TTL", "3600"))   # seconds
-CACHE_MAX_MB = int(os.getenv("FILE_CACHE_MB", "300"))
+_yc = os.getenv("YT_CLIENT")   # jaise: tv  ya  android_vr  ya  default
+if _yc:
+    good_client = {"v": None if _yc == "default" else [c.strip() for c in _yc.split(",")], "set": True}
+CACHE_TTL_FILES = int(os.getenv("FILE_CACHE_TTL", "86400"))   # seconds
+CACHE_MAX_MB = int(os.getenv("FILE_CACHE_MB", "1000"))
 
 
 def cleanup_cache():
@@ -482,3 +493,20 @@ async def stop_tg_bot():
             await tgbot.stop_bot(tg)
         except Exception:
             pass
+
+
+# ---------------- WARMUP (pehli request slow na ho) ----------------
+@app.on_event("startup")
+async def warmup():
+    import threading
+
+    def _w():
+        ids = ["dQw4w9WgXcQ"] + [x.strip() for x in os.getenv("WARM_IDS", "").split(",") if x.strip()]
+        for vid in ids:
+            try:
+                fetch_file(vid, "audio")
+                print(f"[WARMUP] ok {vid}", flush=True)
+            except Exception as e:
+                print(f"[WARMUP] fail {vid}: {e}", flush=True)
+
+    threading.Thread(target=_w, daemon=True).start()
