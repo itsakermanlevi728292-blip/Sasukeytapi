@@ -158,6 +158,8 @@ async def start_buttons(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await q.answer()
         key, new = get_or_create(q.from_user.id)
         r = row_of(q.from_user.id)
+        if r["banned"]:
+            return await q.message.reply_text(sc("🚫 Your key has been banned. Contact the owner."))
         return await q.message.reply_text(
             sc(("✅ Your new key has been created:\n" if new else "🔑 Your key:\n")
             + f"<code>{key}</code>\n\n" + usage_text(r)
@@ -184,6 +186,8 @@ async def getkey(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
     key, new = get_or_create(update.effective_user.id)
     r = row_of(update.effective_user.id)
+    if r["banned"]:
+        return await update.message.reply_text(sc("🚫 Your key has been banned. Contact the owner."))
     await update.message.reply_text(
         sc(("✅ Your new key has been created:\n" if new else "🔑 Your key:\n")
         + f"<code>{key}</code>\n\n"
@@ -268,6 +272,74 @@ async def stats(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(sc(f"👥 Users/keys: {total}\n🎧 Audio today: {a}\n🎬 Video today: {v}"))
 
 
+def _uid_arg(ctx):
+    try:
+        return int(ctx.args[0])
+    except Exception:
+        return None
+
+
+async def ban(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    if not is_admin(update):
+        return
+    uid = _uid_arg(ctx)
+    if uid is None:
+        return await update.message.reply_text(sc("Use: /ban <user_id>"))
+    m = core()
+    get_or_create(uid)
+    with m.lock:
+        m.db.execute("UPDATE keys SET banned=1 WHERE owner=?", (f"tg:{uid}",))
+        m.db.commit()
+    await update.message.reply_text(sc(f"🚫 User {uid} banned. Key no longer works."))
+
+
+async def unban(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    if not is_admin(update):
+        return
+    uid = _uid_arg(ctx)
+    if uid is None:
+        return await update.message.reply_text(sc("Use: /unban <user_id>"))
+    m = core()
+    with m.lock:
+        m.db.execute("UPDATE keys SET banned=0 WHERE owner=?", (f"tg:{uid}",))
+        m.db.commit()
+    await update.message.reply_text(sc(f"✅ User {uid} unbanned."))
+
+
+async def setlimit(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    if not is_admin(update):
+        return
+    try:
+        uid, a, v = int(ctx.args[0]), int(ctx.args[1]), int(ctx.args[2])
+    except Exception:
+        return await update.message.reply_text(sc("Use: /setlimit <user_id> <audio_limit> <video_limit>"))
+    m = core()
+    get_or_create(uid)
+    with m.lock:
+        m.db.execute("UPDATE keys SET audio_limit=?, video_limit=? WHERE owner=?", (a, v, f"tg:{uid}"))
+        m.db.commit()
+    await update.message.reply_text(sc(f"✅ User {uid} limit set: audio {a}, video {v}."))
+
+
+async def userinfo(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    if not is_admin(update):
+        return
+    uid = _uid_arg(ctx)
+    if uid is None:
+        return await update.message.reply_text(sc("Use: /userinfo <user_id>"))
+    m = core()
+    with m.lock:
+        row = m.db.execute("SELECT key FROM keys WHERE owner=?", (f"tg:{uid}",)).fetchone()
+        if not row:
+            return await update.message.reply_text(sc("No key found for this user."))
+        r = m.get_row(row["key"])
+    status = "🚫 BANNED" if r["banned"] else "✅ Active"
+    await update.message.reply_text(
+        sc(f"👤 <b>User {uid}</b>\nStatus: {status}\n\n" + usage_text(r)),
+        parse_mode=H,
+    )
+
+
 # ---------- start / stop ----------
 async def start_bot(token):
     app = Application.builder().token(token).build()
@@ -275,6 +347,7 @@ async def start_bot(token):
         ("start", start), ("help", start), ("getkey", getkey), ("mykey", getkey),
         ("usage", usage), ("api", api_info), ("resetkey", resetkey), ("coins", coins),
         ("addcoins", addcoins), ("stats", stats),
+        ("ban", ban), ("unban", unban), ("setlimit", setlimit), ("userinfo", userinfo),
     ]:
         app.add_handler(CommandHandler(name, fn))
     app.add_handler(CallbackQueryHandler(start_buttons, pattern=r"^st:"))
