@@ -376,11 +376,15 @@ def fetch_file(vid, kind):
         tries = [good_client["v"]] + [c for c in CLIENT_TRIES if c != good_client["v"]]
     cleanup_cache()
     for clients, use_ck in tries:
+        marks = {}
+        t_try = time.time()
         opts = {
             "format": fmt,
             "outtmpl": os.path.join(DL_DIR, f"{kind}_{vid}.%(ext)s"),
             "quiet": True,
             "noplaylist": True,
+            "progress_hooks": [lambda d, m=marks: m.setdefault("first", time.time())],
+            "cachedir": os.path.join(os.path.dirname(DL_DIR.rstrip("/")), "ytdlp-cache"),
             **js_runtime_opts(),
         }
         if clients:
@@ -395,7 +399,9 @@ def fetch_file(vid, kind):
             path = find_file(kind, vid)
             if path and os.path.getsize(path) > 0:
                 good_client["v"], good_client["set"] = (clients, use_ck), True
-                print(f"[TIMING] {kind} {vid} client={clients} {time.time() - t0:.1f}s "
+                fs = marks.get("first", time.time())
+                print(f"[TIMING] {kind} {vid} client={clients} total={time.time() - t0:.1f}s "
+                      f"extract={fs - t_try:.1f}s download={time.time() - fs:.1f}s "
                       f"size={os.path.getsize(path) / 1048576:.2f}MB", flush=True)
                 return path
         except Exception as e:
