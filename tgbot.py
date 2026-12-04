@@ -8,7 +8,7 @@ from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
 
-PUBLIC_URL = os.getenv("PUBLIC_URL", "https://sasukeytapi.onrender.com")
+PUBLIC_URL = os.getenv("PUBLIC_URL", "https://web-production-76b9c33e.up.railway.app")
 ADMIN_IDS = {int(x) for x in os.getenv("TG_ADMIN_IDS", "").replace(" ", "").split(",") if x.isdigit()}
 H = ParseMode.HTML
 
@@ -30,11 +30,11 @@ OWNER_USERNAME = os.getenv("OWNER_USERNAME", "sasuke_qt")
 # Image: direct link or local file path (can also be set via START_IMAGE env)
 START_IMAGE = os.getenv("START_IMAGE", "https://files.catbox.moe/1gvirw.jpg")
 
-START_CAPTION = f"""✦ ʜᴇʏ ʙᴀʙʏ! ᴡᴇʟᴄᴏᴍᴇ ᴛᴏ ᴀᴘɪ ᴋᴇʏ ʙᴏᴛ ⚡
+START_CAPTION = f"""<blockquote>✦ ʜᴇʏ ʙᴀʙʏ! ᴡᴇʟᴄᴏᴍᴇ ᴛᴏ ᴀᴘɪ ᴋᴇʏ ʙᴏᴛ ⚡
 
 ╭───────────────
 │ ✧ ᴘᴏᴡᴇʀꜰᴜʟ ᴀᴘɪ ᴋᴇʏ ᴍᴀɴᴀɢᴇᴍᴇɴᴛ ʙᴏᴛ.
-│ ✧ ꜰᴀꜱᴛ & ꜱᴍᴏᴏᴛʜ ᴀᴘɪ ɢᴇɴᴇʀᴀᴛɪᴏɴ.
+│ ✧ ꜰᴀꜱᴛ &amp; ꜱᴍᴏᴏᴛʜ ᴀᴘɪ ɢᴇɴᴇʀᴀᴛɪᴏɴ.
 │ ✧ ꜱᴇᴄᴜʀᴇ ᴀɴᴅ ʀᴇʟɪᴀʙʟᴇ ᴀᴘɪ ᴀᴄᴄᴇꜱꜱ.
 │ ✧ ᴇᴀꜱʏ ᴛᴏ ᴜꜱᴇ ᴡɪᴛʜ ꜱɪᴍᴘʟᴇ ᴄᴏᴍᴍᴀɴᴅꜱ.
 │ ✧ 24/7 ꜱᴍᴏᴏᴛʜ ʙᴏᴛ ꜱᴇʀᴠɪᴄᴇ.
@@ -42,9 +42,11 @@ START_CAPTION = f"""✦ ʜᴇʏ ʙᴀʙʏ! ᴡᴇʟᴄᴏᴍᴇ ᴛᴏ ᴀᴘɪ 
 
 ❖ ᴄʟɪᴄᴋ ᴛʜᴇ ʙᴜᴛᴛᴏɴꜱ ʙᴇʟᴏᴡ ᴛᴏ ᴇxᴘʟᴏʀᴇ ᴍʏ ꜰᴇᴀᴛᴜʀᴇꜱ ᴀɴᴅ ᴄᴏᴍᴍᴀɴᴅꜱ.
 
+ᴀᴘɪ ᴜʀʟ = <code>{PUBLIC_URL}</code>
+
 ⚡ ᴘᴏᴡᴇʀᴇᴅ ʙʏ : <a href="https://t.me/{OWNER_USERNAME}">ѕαѕυкє</a>
 
-♡ ᴛʜᴀɴᴋꜱ ꜰᴏʀ ᴜꜱɪɴɢ ᴏᴜʀ ʙᴏᴛ!"""
+♡ ᴛʜᴀɴᴋꜱ ꜰᴏʀ ᴜꜱɪɴɢ ᴏᴜʀ ʙᴏᴛ!</blockquote>"""
 
 FEATURES_TEXT = sc(
     "✨ <b>Features</b>\n\n"
