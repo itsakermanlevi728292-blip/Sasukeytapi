@@ -83,6 +83,11 @@ CREATE TABLE IF NOT EXISTS keys (
     created_at TEXT
 )""")
 db.commit()
+try:  # purane database me bhi "banned" column jod do
+    db.execute("ALTER TABLE keys ADD COLUMN banned INTEGER DEFAULT 0")
+    db.commit()
+except sqlite3.OperationalError:
+    pass
 
 
 def today_ist():
@@ -110,6 +115,8 @@ def consume(key, kind):
         raise HTTPException(401, "API key missing (?key= ya X-API-Key)")
     with lock:
         row = get_row(key)
+        if row["banned"]:
+            raise HTTPException(403, "This API key is banned")
         used, limit = row[f"{kind}_used"], row[f"{kind}_limit"]
         if used < limit:
             db.execute(f"UPDATE keys SET {kind}_used={kind}_used+1 WHERE key=?", (key,))
