@@ -1,19 +1,85 @@
-"""Telegram key-bot. API service (main.py) ke andar hi chalta hai, alag deploy nahi chahiye."""
+"""Telegram key bot. Runs inside the API service (main.py), no separate deploy needed."""
 import os
+import re
 import secrets
 from datetime import datetime
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, LinkPreviewOptions, Update
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
-from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes
+from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
 
 PUBLIC_URL = os.getenv("PUBLIC_URL", "https://sasukeytapi.onrender.com")
 ADMIN_IDS = {int(x) for x in os.getenv("TG_ADMIN_IDS", "").replace(" ", "").split(",") if x.isdigit()}
 H = ParseMode.HTML
 
+# ---------- small caps ----------
+_SC = dict(zip("abcdefghijklmnopqrstuvwxyz", "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡxʏᴢ"))
+_SC.update({k.upper(): v for k, v in _SC.items()})
+# never touch these: <code>..</code>, html tags, links, /commands, &entities;
+_SKIP = re.compile(r"(<code>.*?</code>|<[^>]+>|https?://\S+|/\w+|&\w+;)", re.S)
+
+
+def sc(text):
+    """Converts text to small caps (code/tags/links/commands stay untouched)."""
+    parts = _SKIP.split(text)
+    return "".join(p if i % 2 else p.translate(str.maketrans(_SC)) for i, p in enumerate(parts))
+
+
+# Your Telegram username (without @), set via env or write it here
+OWNER_USERNAME = os.getenv("OWNER_USERNAME", "sasuke_qt")
+# Image: direct link or local file path (can also be set via START_IMAGE env)
+START_IMAGE = os.getenv("START_IMAGE", "https://files.catbox.moe/1gvirw.jpg")
+
+START_CAPTION = f"""✦ ʜᴇʏ ʙᴀʙʏ! ᴡᴇʟᴄᴏᴍᴇ ᴛᴏ ᴀᴘɪ ᴋᴇʏ ʙᴏᴛ ⚡
+
+╭───────────────
+│ ✧ ᴘᴏᴡᴇʀꜰᴜʟ ᴀᴘɪ ᴋᴇʏ ᴍᴀɴᴀɢᴇᴍᴇɴᴛ ʙᴏᴛ.
+│ ✧ ꜰᴀꜱᴛ & ꜱᴍᴏᴏᴛʜ ᴀᴘɪ ɢᴇɴᴇʀᴀᴛɪᴏɴ.
+│ ✧ ꜱᴇᴄᴜʀᴇ ᴀɴᴅ ʀᴇʟɪᴀʙʟᴇ ᴀᴘɪ ᴀᴄᴄᴇꜱꜱ.
+│ ✧ ᴇᴀꜱʏ ᴛᴏ ᴜꜱᴇ ᴡɪᴛʜ ꜱɪᴍᴘʟᴇ ᴄᴏᴍᴍᴀɴᴅꜱ.
+│ ✧ 24/7 ꜱᴍᴏᴏᴛʜ ʙᴏᴛ ꜱᴇʀᴠɪᴄᴇ.
+╰───────────────
+
+❖ ᴄʟɪᴄᴋ ᴛʜᴇ ʙᴜᴛᴛᴏɴꜱ ʙᴇʟᴏᴡ ᴛᴏ ᴇxᴘʟᴏʀᴇ ᴍʏ ꜰᴇᴀᴛᴜʀᴇꜱ ᴀɴᴅ ᴄᴏᴍᴍᴀɴᴅꜱ.
+
+⚡ ᴘᴏᴡᴇʀᴇᴅ ʙʏ : <a href="https://t.me/{OWNER_USERNAME}">ѕαѕυкє</a>
+
+♡ ᴛʜᴀɴᴋꜱ ꜰᴏʀ ᴜꜱɪɴɢ ᴏᴜʀ ʙᴏᴛ!"""
+
+FEATURES_TEXT = sc(
+    "✨ <b>Features</b>\n\n"
+    "🎧 Audio stream/download API\n"
+    "🎬 Video stream/download API\n"
+    "📡 Live stream support\n"
+    "🔑 Personal API key + daily limit\n"
+    "🪙 Extra usage with coins\n"
+    "🔄 Daily reset at 00:00 IST"
+)
+
+COMMANDS_TEXT = sc(
+    "📜 <b>Commands</b>\n\n"
+    "/getkey - get your API key\n"
+    "/usage - today's usage\n"
+    "/api - endpoints and examples\n"
+    "/resetkey - generate a new key\n"
+    "/coins on|off - use coins after the free limit"
+)
+
+
+def main_buttons():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton(sc("✨ Features"), callback_data="st:features"),
+         InlineKeyboardButton(sc("📜 Commands"), callback_data="st:commands")],
+        [InlineKeyboardButton(sc("🔑 Get Key"), callback_data="st:getkey")],
+    ])
+
+
+def back_buttons():
+    return InlineKeyboardMarkup([[InlineKeyboardButton(sc("⬅️ Back"), callback_data="st:home")]])
+
 
 def core():
-    import main  # main.py already loaded hai, wahi module milta hai
+    import main  # main.py is already loaded, same module is returned
     return main
 
 
@@ -53,60 +119,62 @@ def usage_text(r):
 
 async def private_only(update: Update):
     if update.effective_chat.type != "private":
-        await update.effective_message.reply_text("🔒 Key sirf DM me milti hai. Mujhe private me /getkey bhejo.")
+        await update.message.reply_text(sc("🔒 Your key is only available in DM. Send /getkey to me in private."))
         return False
     return True
 
 
 # ---------- user commands ----------
-def owner_link():
-    u = os.getenv("OWNER_USERNAME", "").lstrip("@")
-    if u:
-        return f"https://t.me/{u}"
-    if ADMIN_IDS:
-        return f"tg://user?id={sorted(ADMIN_IDS)[0]}"
-    return None
-
-
-WELCOME = (
-    "✦ ʜᴇʏ ʙᴀʙʏ! ᴡᴇʟᴄᴏᴍᴇ ᴛᴏ ᴀᴘɪ ᴋᴇʏ ʙᴏᴛ ⚡\n\n"
-    "╭───────────────\n"
-    "│ ✧ ᴘᴏᴡᴇʀꜰᴜʟ ᴀᴘɪ ᴋᴇʏ ᴍᴀɴᴀɢᴇᴍᴇɴᴛ ʙᴏᴛ.\n"
-    "│ ✧ ꜰᴀꜱᴛ &amp; ꜱᴍᴏᴏᴛʜ ᴀᴘɪ ɢᴇɴᴇʀᴀᴛɪᴏɴ.\n"
-    "│ ✧ ꜱᴇᴄᴜʀᴇ ᴀɴᴅ ʀᴇʟɪᴀʙʟᴇ ᴀᴘɪ ᴀᴄᴄᴇꜱꜱ.\n"
-    "│ ✧ ᴇᴀꜱʏ ᴛᴏ ᴜꜱᴇ ᴡɪᴛʜ ꜱɪᴍᴘʟᴇ ᴄᴏᴍᴍᴀɴᴅꜱ.\n"
-    "│ ✧ 24/7 ꜱᴍᴏᴏᴛʜ ʙᴏᴛ ꜱᴇʀᴠɪᴄᴇ.\n"
-    "╰───────────────\n\n"
-    "❖ ᴄʟɪᴄᴋ ᴛʜᴇ ʙᴜᴛᴛᴏɴꜱ ʙᴇʟᴏᴡ ᴛᴏ ᴇxᴘʟᴏʀᴇ ᴍʏ ꜰᴇᴀᴛᴜʀᴇꜱ ᴀɴᴅ ᴄᴏᴍᴍᴀɴᴅꜱ.\n\n"
-    "⚡ ᴘᴏᴡᴇʀᴇᴅ ʙʏ : {owner}\n\n"
-    "♡ ᴛʜᴀɴᴋꜱ ꜰᴏʀ ᴜꜱɪɴɢ ᴏᴜʀ ʙᴏᴛ!"
-)
-
-
 async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    link = owner_link()
-    owner = f'<a href="{link}">ѕαѕυкє</a>' if link else "ѕαѕυкє"
-    rows = [
-        [InlineKeyboardButton("🔑 Get Key", callback_data="k_get"),
-         InlineKeyboardButton("📊 Usage", callback_data="k_usage")],
-        [InlineKeyboardButton("📡 API Info", callback_data="k_api")],
-    ]
-    if link:
-        rows.append([InlineKeyboardButton("👤 Owner", url=link)])
-    await update.effective_message.reply_text(
-        WELCOME.format(owner=owner),
-        parse_mode=H,
-        reply_markup=InlineKeyboardMarkup(rows),
-        link_preview_options=LinkPreviewOptions(is_disabled=True),
-    )
+    try:
+        if START_IMAGE.startswith("http"):
+            await update.message.reply_photo(
+                photo=START_IMAGE, caption=START_CAPTION,
+                parse_mode=H, reply_markup=main_buttons(),
+            )
+        elif os.path.exists(START_IMAGE):
+            with open(START_IMAGE, "rb") as img:
+                await update.message.reply_photo(
+                    photo=img, caption=START_CAPTION,
+                    parse_mode=H, reply_markup=main_buttons(),
+                )
+        else:
+            raise FileNotFoundError(START_IMAGE)
+    except Exception:  # if image fails, send text only
+        await update.message.reply_text(
+            START_CAPTION, parse_mode=H, reply_markup=main_buttons(),
+            disable_web_page_preview=True,
+        )
 
 
-async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+async def start_buttons(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
+    action = q.data.split(":", 1)[1]
+    if action == "getkey":
+        if q.message.chat.type != "private":
+            return await q.answer(sc("🔒 Your key is only available in DM. Send /getkey to me in private."), show_alert=True)
+        await q.answer()
+        key, new = get_or_create(q.from_user.id)
+        r = row_of(q.from_user.id)
+        return await q.message.reply_text(
+            sc(("✅ Your new key has been created:\n" if new else "🔑 Your key:\n")
+            + f"<code>{key}</code>\n\n" + usage_text(r)
+            + "\n\n⚠️ Do not share this key with anyone. If it leaks, use /resetkey."),
+            parse_mode=H,
+        )
     await q.answer()
-    fn = {"k_get": getkey, "k_usage": usage, "k_api": api_info}.get(q.data)
-    if fn:
-        await fn(update, ctx)
+    text, kb = {
+        "features": (FEATURES_TEXT, back_buttons()),
+        "commands": (COMMANDS_TEXT, back_buttons()),
+        "home": (START_CAPTION, main_buttons()),
+    }[action]
+    try:
+        if q.message.photo:
+            await q.edit_message_caption(caption=text, parse_mode=H, reply_markup=kb)
+        else:
+            await q.edit_message_text(text, parse_mode=H, reply_markup=kb, disable_web_page_preview=True)
+    except Exception:
+        pass  # ignore if the same content is tapped again
 
 
 async def getkey(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -114,28 +182,28 @@ async def getkey(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
     key, new = get_or_create(update.effective_user.id)
     r = row_of(update.effective_user.id)
-    await update.effective_message.reply_text(
-        ("✅ Teri nayi key ban gayi:\n" if new else "🔑 Teri key:\n")
+    await update.message.reply_text(
+        sc(("✅ Your new key has been created:\n" if new else "🔑 Your key:\n")
         + f"<code>{key}</code>\n\n"
         + usage_text(r)
-        + "\n\n⚠️ Ye key kisi ko mat dena. Leak ho to /resetkey.",
+        + "\n\n⚠️ Do not share this key with anyone. If it leaks, use /resetkey."),
         parse_mode=H,
     )
 
 
 async def usage(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     r = row_of(update.effective_user.id)
-    await update.effective_message.reply_text("📊 <b>Aaj ka usage</b>\n\n" + usage_text(r), parse_mode=H)
+    await update.message.reply_text(sc("📊 <b>Today's usage</b>\n\n" + usage_text(r)), parse_mode=H)
 
 
 async def api_info(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    await update.effective_message.reply_text(
-        "<b>Endpoints</b>\n"
+    await update.message.reply_text(
+        sc("<b>Endpoints</b>\n"
         f"<code>{PUBLIC_URL}/api/audio/{{video_id}}</code>\n"
         f"<code>{PUBLIC_URL}/api/video/{{video_id}}</code>\n"
         f"<code>{PUBLIC_URL}/api/live/{{live_video_id}}</code>\n"
         f"<code>{PUBLIC_URL}/download?url={{video_id}}&amp;type=audio&amp;api_key=KEY</code> (file)\n\n"
-        "Key: <code>?key=KEY</code> ya header <code>X-API-Key</code>",
+        "Key: <code>?key=KEY</code> or header <code>X-API-Key</code>"),
         parse_mode=H,
     )
 
@@ -150,21 +218,21 @@ async def resetkey(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     with m.lock:
         m.db.execute("UPDATE keys SET key=? WHERE owner=?", (new, f"tg:{uid}"))
         m.db.commit()
-    await update.effective_message.reply_text(
-        f"🔄 Nayi key:\n<code>{new}</code>\n\nPurani key ab band hai.", parse_mode=H
+    await update.message.reply_text(
+        sc(f"🔄 New key:\n<code>{new}</code>\n\nYour old key no longer works."), parse_mode=H
     )
 
 
 async def coins(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     arg = (ctx.args[0].lower() if ctx.args else "")
     if arg not in ("on", "off"):
-        return await update.effective_message.reply_text("Use: /coins on  ya  /coins off")
+        return await update.message.reply_text(sc("Use: /coins on or /coins off"))
     m = core()
     get_or_create(update.effective_user.id)
     with m.lock:
         m.db.execute("UPDATE keys SET use_coins=? WHERE owner=?", (1 if arg == "on" else 0, f"tg:{update.effective_user.id}"))
         m.db.commit()
-    await update.effective_message.reply_text(f"🪙 Coins overflow: <b>{arg.upper()}</b>", parse_mode=H)
+    await update.message.reply_text(sc(f"🪙 Coins overflow: <b>{arg.upper()}</b>"), parse_mode=H)
 
 
 # ---------- admin commands ----------
@@ -178,13 +246,13 @@ async def addcoins(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     try:
         uid, amt = int(ctx.args[0]), float(ctx.args[1])
     except Exception:
-        return await update.effective_message.reply_text("Use: /addcoins <user_id> <amount>")
+        return await update.message.reply_text(sc("Use: /addcoins <user_id> <amount>"))
     m = core()
     get_or_create(uid)
     with m.lock:
         m.db.execute("UPDATE keys SET coins=coins+? WHERE owner=?", (amt, f"tg:{uid}"))
         m.db.commit()
-    await update.effective_message.reply_text(f"✅ {amt} coins add kiye (user {uid}).")
+    await update.message.reply_text(sc(f"✅ {amt} coins added (user {uid})."))
 
 
 async def stats(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -195,7 +263,7 @@ async def stats(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         total = m.db.execute("SELECT COUNT(*) c FROM keys").fetchone()["c"]
         a = m.db.execute("SELECT COALESCE(SUM(audio_used),0) s FROM keys").fetchone()["s"]
         v = m.db.execute("SELECT COALESCE(SUM(video_used),0) s FROM keys").fetchone()["s"]
-    await update.effective_message.reply_text(f"👥 Users/keys: {total}\n🎧 Audio aaj: {a}\n🎬 Video aaj: {v}")
+    await update.message.reply_text(sc(f"👥 Users/keys: {total}\n🎧 Audio today: {a}\n🎬 Video today: {v}"))
 
 
 # ---------- start / stop ----------
@@ -207,7 +275,7 @@ async def start_bot(token):
         ("addcoins", addcoins), ("stats", stats),
     ]:
         app.add_handler(CommandHandler(name, fn))
-    app.add_handler(CallbackQueryHandler(on_button, pattern="^k_"))
+    app.add_handler(CallbackQueryHandler(start_buttons, pattern=r"^st:"))
     await app.initialize()
     await app.start()
     await app.updater.start_polling(drop_pending_updates=True)
@@ -218,3 +286,4 @@ async def stop_bot(app):
     await app.updater.stop()
     await app.stop()
     await app.shutdown()
+  
