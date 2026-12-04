@@ -504,12 +504,39 @@ async def stop_tg_bot():
             pass
 
 
+def warm_extract(vid):
+    """Sirf extraction (download nahi) taaki yt-dlp/node/cache pehle se garam ho jaye."""
+    opts = {
+        "format": "bestaudio/best",
+        "quiet": True,
+        "noplaylist": True,
+        "skip_download": True,
+        "cachedir": os.path.join(os.path.dirname(DL_DIR.rstrip("/")), "ytdlp-cache"),
+        **js_runtime_opts(),
+    }
+    clients, use_ck = good_client["v"] if good_client["set"] else (None, True)
+    if clients:
+        opts["extractor_args"] = {"youtube": {"player_client": clients}}
+    if COOKIES_FILE and use_ck:
+        opts["cookiefile"] = COOKIES_FILE
+    if PROXY:
+        opts["proxy"] = PROXY
+    with yt_dlp.YoutubeDL(opts) as y:
+        y.extract_info(f"https://www.youtube.com/watch?v={vid}", download=False)
+
+
 # ---------------- WARMUP (pehli request slow na ho) ----------------
 @app.on_event("startup")
 async def warmup():
     import threading
 
     def _w():
+        try:
+            t = time.time()
+            warm_extract("dQw4w9WgXcQ")
+            print(f"[WARMUP] extract ok {time.time() - t:.1f}s", flush=True)
+        except Exception as e:
+            print(f"[WARMUP] extract fail: {str(e)[:150]}", flush=True)
         ids = ["dQw4w9WgXcQ"] + [x.strip() for x in os.getenv("WARM_IDS", "").split(",") if x.strip()]
         for vid in ids:
             try:
