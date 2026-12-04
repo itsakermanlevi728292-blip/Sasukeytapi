@@ -158,17 +158,35 @@ def extract(video_id, kind):
         "video": "best[height<=720][ext=mp4]/best[ext=mp4]/best",
         "live": "best",
     }[kind]
-    opts = {"format": fmt, "quiet": True, "noplaylist": True, "skip_download": True}
-    if COOKIES_FILE:
-        opts["cookiefile"] = COOKIES_FILE
-    if PROXY:
-        opts["proxy"] = PROXY
-
-    try:
-        with yt_dlp.YoutubeDL(opts) as y:
-            info = y.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
-    except Exception as e:
-        raise HTTPException(502, f"Extraction failed: {str(e)[:200]}")
+    tries = CLIENT_TRIES
+    if good_client["set"]:
+        tries = [good_client["v"]] + [c for c in CLIENT_TRIES if c != good_client["v"]]
+    info, last_err = None, None
+    for clients, use_ck in tries:
+        opts = {
+            "format": fmt,
+            "quiet": True,
+            "noplaylist": True,
+            "skip_download": True,
+            "cachedir": os.path.join(os.path.dirname(DL_DIR.rstrip("/")), "ytdlp-cache"),
+            **js_runtime_opts(),
+        }
+        if clients:
+            opts["extractor_args"] = {"youtube": {"player_client": clients}}
+        if COOKIES_FILE and use_ck:
+            opts["cookiefile"] = COOKIES_FILE
+        if PROXY:
+            opts["proxy"] = PROXY
+        try:
+            with yt_dlp.YoutubeDL(opts) as y:
+                info = y.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
+            good_client["v"], good_client["set"] = (clients, use_ck), True
+            break
+        except Exception as e:
+            last_err = e
+            print(f"[EXTRACT TRY FAIL] {video_id} client={clients}: {str(e)[:150]}", flush=True)
+    if info is None:
+        raise HTTPException(502, f"Extraction failed: {str(last_err)[:200]}")
 
     if kind == "live" and not info.get("is_live"):
         raise HTTPException(400, "Ye video live nahi hai")
@@ -184,7 +202,6 @@ def extract(video_id, kind):
         "thumbnail": info.get("thumbnail"),
         "is_live": bool(info.get("is_live")),
         "url": url,
-        "headers": info.get("http_headers") or {},
     }
     cache[ck] = (time.time() + CACHE_TTL, data)
     return {**data, "cached": False}
@@ -562,4 +579,3 @@ async def warmup():
                 print(f"[WARMUP] fail {vid}: {e}", flush=True)
 
     threading.Thread(target=_w, daemon=True).start()
- 
