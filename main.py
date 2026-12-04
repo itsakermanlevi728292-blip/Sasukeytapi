@@ -320,7 +320,10 @@ def find_file(kind, vid):
     return files[0] if files else None
 
 
-CLIENT_TRIES = [None, ["tv"], ["android_vr"], ["mweb"], ["ios"]]
+FAST_CLIENT = os.getenv("FAST_CLIENT", "android_vr")   # "off" likho to band
+CLIENT_TRIES = (
+    [([FAST_CLIENT], False)] if FAST_CLIENT and FAST_CLIENT != "off" else []
+) + [(None, True), (["tv"], True), (["mweb"], True), (["ios"], True)]
 
 
 def find_js_runtime():
@@ -372,7 +375,7 @@ def fetch_file(vid, kind):
     if good_client["set"]:  # jo client pichli baar chala, use pehle try karo
         tries = [good_client["v"]] + [c for c in CLIENT_TRIES if c != good_client["v"]]
     cleanup_cache()
-    for clients in tries:
+    for clients, use_ck in tries:
         opts = {
             "format": fmt,
             "outtmpl": os.path.join(DL_DIR, f"{kind}_{vid}.%(ext)s"),
@@ -382,7 +385,7 @@ def fetch_file(vid, kind):
         }
         if clients:
             opts["extractor_args"] = {"youtube": {"player_client": clients}}
-        if COOKIES_FILE:
+        if COOKIES_FILE and use_ck:
             opts["cookiefile"] = COOKIES_FILE
         if PROXY:
             opts["proxy"] = PROXY
@@ -391,7 +394,7 @@ def fetch_file(vid, kind):
                 y.download([f"https://www.youtube.com/watch?v={vid}"])
             path = find_file(kind, vid)
             if path and os.path.getsize(path) > 0:
-                good_client["v"], good_client["set"] = clients, True
+                good_client["v"], good_client["set"] = (clients, use_ck), True
                 print(f"[TIMING] {kind} {vid} client={clients} {time.time() - t0:.1f}s "
                       f"size={os.path.getsize(path) / 1048576:.2f}MB", flush=True)
                 return path
@@ -404,7 +407,7 @@ def fetch_file(vid, kind):
 good_client = {"v": None, "set": False}
 _yc = os.getenv("YT_CLIENT")   # jaise: tv  ya  android_vr  ya  default
 if _yc:
-    good_client = {"v": None if _yc == "default" else [c.strip() for c in _yc.split(",")], "set": True}
+    good_client = {"v": (None if _yc == "default" else [c.strip() for c in _yc.split(",")], True), "set": True}
 CACHE_TTL_FILES = int(os.getenv("FILE_CACHE_TTL", "86400"))   # seconds
 CACHE_MAX_MB = int(os.getenv("FILE_CACHE_MB", "1000"))
 
