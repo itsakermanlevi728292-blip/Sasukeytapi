@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 
 import yt_dlp
 from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
@@ -62,6 +63,14 @@ IST = timezone(timedelta(hours=5, minutes=30))
 VID_RE = re.compile(r"^[\w-]{11}$")
 
 app = FastAPI(title="My Music API")
+_origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "*").split(",") if o.strip()]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_origins,          # website ke liye; env CORS_ORIGINS me apni site daalo
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["*"],
+    expose_headers=["Content-Disposition", "Content-Length", "Content-Range", "Accept-Ranges"],
+)
 lock = threading.Lock()
 cache = {}  # (kind, video_id) -> (expires_at, data)
 
@@ -553,3 +562,4 @@ async def warmup():
                 print(f"[WARMUP] fail {vid}: {e}", flush=True)
 
     threading.Thread(target=_w, daemon=True).start()
+ 
