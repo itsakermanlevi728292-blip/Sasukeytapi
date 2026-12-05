@@ -119,7 +119,7 @@ header{position:sticky}
 <script>
 const $=s=>document.querySelector(s),v=$('#v'),api=location.origin;
 const ld=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},sv=(k,x)=>{try{localStorage.setItem(k,JSON.stringify(x))}catch{}};
-let key=localStorage.getItem('ft_key')||'',cur=[],queue=[],idx=-1,mode='audio',tab='home',lastRes=[],cid='';
+let fb=false,baseUrl='',key=localStorage.getItem('ft_key')||'',cur=[],queue=[],idx=-1,mode='audio',tab='home',lastRes=[],cid='';
 let hist=ld('ft_h',[]),saved=ld('ft_s',[]),plays=ld('ft_p',{}),recent=ld('ft_r',[]);
 const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=s=>{s=Math.floor(s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
@@ -176,7 +176,7 @@ function play(i,m,at){
   if(i<0||i>=queue.length)return;idx=i;if(m)setMode(m);
   const t=queue[i];cid=t.id;
   if(!at){plays[t.id]={...slim(t),n:(plays[t.id]?.n||0)+1};recent=[slim(t),...recent.filter(x=>x.id!==t.id)].slice(0,20);sv('ft_p',plays);sv('ft_r',recent)}
-  v.src=`${api}/stream/${t.id}?type=${mode}&key=${encodeURIComponent(key)}`;
+  fb=false;baseUrl=`${api}/stream/${t.id}?type=${mode}&key=${encodeURIComponent(key)}`;v.src=baseUrl;
   if(at)v.addEventListener('loadedmetadata',()=>v.currentTime=at,{once:true});
   v.play().catch(()=>{});
   for(const s of['#mt','#art'])$(s).src=t.thumb;
@@ -193,9 +193,12 @@ $('#mprev').onclick=$('#prev').onclick=()=>queue.length&&step(-1);
 v.onended=()=>queue.length&&step(1);
 v.onplay=v.onpause=()=>{$('#mp').textContent=$('#pp').textContent=v.paused?'▶':'⏸'};
 v.onplaying=()=>{const t=queue[idx];if(t)$('#ms').textContent=$('#fc').textContent=t.channel||'FrostTune'};
-v.onerror=async()=>{let m='Could not play this one. Try again.';
+v.onerror=async()=>{
+  if(!fb){fb=true;$('#ms').textContent=$('#fc').textContent='Switching to backup…';v.src=baseUrl+'&file=1';v.play().catch(()=>{});return}
+  const c=v.error?v.error.code:0;let m=`Could not play (media error ${c}).`;
   try{const r=await fetch(v.currentSrc||v.src,{headers:{Range:'bytes=0-0'}});
-    if(!r.ok){const j=await r.json().catch(()=>({}));m=j.detail||('Server error '+r.status)}else r.body&&r.body.cancel()}catch{}
+    if(!r.ok){const j=await r.json().catch(()=>({}));m=j.detail||('Server error '+r.status)}
+    else{m+=` Server sent ${r.headers.get('content-type')} (${r.status}).`;r.body&&r.body.cancel()}}catch{}
   $('#ms').textContent=$('#fc').textContent='Could not play';toast(m)};
 v.ontimeupdate=()=>{const d=v.duration||0;$('#cur').textContent=fmt(v.currentTime);$('#dur').textContent=fmt(d);
   if(d){$('#seek').value=v.currentTime/d*100;$('#bar').style.width=v.currentTime/d*100+'%'}};
