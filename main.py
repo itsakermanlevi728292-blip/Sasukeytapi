@@ -603,3 +603,68 @@ async def warmup():
                 print(f"[WARMUP] fail {vid}: {e}", flush=True)
 
     threading.Thread(target=_w, daemon=True).start()
+
+
+# ---------------- FROSTTUNE APP: search + stream + web app ----------------
+from fastapi.staticfiles import StaticFiles
+
+_seen = {}   # (key, video_id, kind) -> time; ek gaane ki seek/range requests ek hi baar quota lein
+
+
+@app.get("/search")
+def search(q: str, key: str = Query(None), x_api_key: str = Header(None)):
+    get_row(key or x_api_key)           # sirf key check, quota nahi katta
+    q = q.strip()[:100]
+    if not q:
+        raise HTTPException(400, "Empty search")
+    opts = {"quiet": True, "skip_download": True, "extract_flat": True, "cachedir": YT_CACHE_DIR}
+    if PROXY:
+        opts["proxy"] = PROXY
+    if COOKIES_FILE:
+        opts["cookiefile"] = COOKIES_FILE
+    try:
+        with yt_dlp.YoutubeDL(opts) as y:
+            info = y.extract_info(f"ytsearch20:{q}", download=False)
+    except Exception as e:
+        raise HTTPException(502, f"Search failed: {str(e)[:200]}")
+    out = []
+    for e in (info.get("entries") or []):
+        if not e or len(e.get("id") or "") != 11:
+            continue
+        out.append({
+            "id": e["id"], "title": e.get("title"),
+            "channel": e.get("channel") or e.get("uploader"),
+            "duration": e.get("duration"),
+            "thumb": f"https://i.ytimg.com/vi/{e['id']}/mqdefault.jpg",
+        })
+    return {"results": out}
+
+
+@app.get("/stream/{vid}")
+async def stream(vid: str, type: str = "audio", key: str = Query(None), x_api_key: str = Header(None)):
+    k = key or x_api_key
+    kind = "video" if type == "video" else "audio"
+    valid_id(vid)
+    get_row(k)
+    now = time.time()
+    for t, ts in list(_seen.items()):
+        if now - ts > 3600:
+            _seen.pop(t, None)
+    tag = (k, vid, kind)
+    fresh = tag not in _seen
+    if fresh:
+        consume(k, kind)
+        _seen[tag] = now
+    try:
+        path = await run_in_threadpool(fetch_file, vid, kind)
+    except HTTPException:
+        if fresh:
+            _seen.pop(tag, None)
+            refund(k, kind)
+        raise
+    return FileResponse(path, media_type="video/mp4" if kind == "video" else "audio/mp4")
+
+
+WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
+if os.path.isdir(WEB_DIR):
+    app.mount("/app", StaticFiles(directory=WEB_DIR, html=True), name="frosttune")
