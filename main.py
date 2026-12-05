@@ -9,7 +9,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 import yt_dlp
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
@@ -147,6 +147,9 @@ def refund(key, kind):
 
 
 # ---------------- EXTRACTOR ----------------
+_up_headers = {}   # (kind, video_id) -> yt-dlp ke http headers (sirf server ke andar)
+
+
 def extract(video_id, kind):
     ck = (kind, video_id)
     hit = cache.get(ck)
@@ -195,6 +198,8 @@ def extract(video_id, kind):
     if not url:
         raise HTTPException(502, "Stream URL nahi mila")
 
+    fmt0 = (info.get("requested_formats") or [info])[0]
+    _up_headers[(kind, video_id)] = fmt0.get("http_headers") or info.get("http_headers") or {}
     data = {
         "id": video_id,
         "title": info.get("title"),
@@ -640,8 +645,15 @@ def search(q: str, key: str = Query(None), x_api_key: str = Header(None)):
     return {"results": out}
 
 
+def _open_upstream(url, headers, rng):
+    import urllib.request
+    h = {k: v for k, v in (headers or {}).items() if k.lower() not in ("range", "accept-encoding", "cookie")}
+    h["Range"] = rng or "bytes=0-"
+    return urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=20)
+
+
 @app.get("/stream/{vid}")
-async def stream(vid: str, type: str = "audio", key: str = Query(None), x_api_key: str = Header(None)):
+async def stream(request: Request, vid: str, type: str = "audio", key: str = Query(None), x_api_key: str = Header(None)):
     k = key or x_api_key
     kind = "video" if type == "video" else "audio"
     valid_id(vid)
@@ -655,6 +667,35 @@ async def stream(vid: str, type: str = "audio", key: str = Query(None), x_api_ke
     if fresh:
         consume(k, kind)
         _seen[tag] = now
+    ctype = "video/mp4" if kind == "video" else "audio/mp4"
+
+    # 1) Seedha YouTube se pipe karo: pehla chunk aate hi play shuru, seek bhi chalta hai
+    up = None
+    try:
+        info = await run_in_threadpool(extract, vid, kind)
+        up = await run_in_threadpool(_open_upstream, info["url"], _up_headers.get((kind, vid)), request.headers.get("range"))
+    except Exception as e:
+        cache.pop((kind, vid), None)       # purana/expired link hatao
+        print(f"[STREAM] direct fail {vid}: {str(e)[:150]}", flush=True)
+    if up is not None:
+        hdrs = {"Accept-Ranges": "bytes", "Cache-Control": "no-store"}
+        for h in ("Content-Length", "Content-Range"):
+            if up.headers.get(h):
+                hdrs[h] = up.headers[h]
+
+        def gen():
+            try:
+                while True:
+                    b = up.read(256 * 1024)
+                    if not b:
+                        break
+                    yield b
+            finally:
+                up.close()
+
+        return StreamingResponse(gen(), status_code=up.status, media_type=up.headers.get("Content-Type") or ctype, headers=hdrs)
+
+    # 2) Backup: pehle file download, phir bhejo (purana tareeka)
     try:
         path = await run_in_threadpool(fetch_file, vid, kind)
     except HTTPException:
@@ -662,7 +703,7 @@ async def stream(vid: str, type: str = "audio", key: str = Query(None), x_api_ke
             _seen.pop(tag, None)
             refund(k, kind)
         raise
-    return FileResponse(path, media_type="video/mp4" if kind == "video" else "audio/mp4")
+    return FileResponse(path, media_type=ctype)
 
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
