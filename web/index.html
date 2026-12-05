@@ -96,6 +96,10 @@ body.video #ov{display:flex}#ov.on{opacity:1}
 dialog .seg{max-width:none;margin:0 0 14px}dialog .seg button{padding:8px 4px;font-size:13px}
 dialog .note{font-size:12px;margin:0 0 14px}dialog h4{margin:0 0 6px;font-size:14px;color:var(--ice2)}
 .qlink{display:block;margin:12px auto 0;color:var(--ice);font-weight:600;padding:8px 14px}
+#ov .oc{display:flex;align-items:center;gap:26px}
+#ov .ic{background:rgba(9,11,31,.62);color:#fff;width:46px;height:46px}
+#cp{width:64px!important;height:64px!important}
+body.video .ctl,body.video #seek,body.video .tm{display:none}
 </style>
 </head>
 <body class="audio">
@@ -116,7 +120,7 @@ dialog .note{font-size:12px;margin:0 0 14px}dialog h4{margin:0 0 6px;font-size:1
 
 <section id="full">
   <div id="stage"><button class="x" id="cl" aria-label="Close">⌄</button><img id="art" alt=""><video id="v" playsinline></video>
-    <div id="ov"><button class="ic big" id="cp" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+    <div id="ov"><div class="oc"><button class="ic" id="ovp" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button><button class="ic big" id="cp" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button><button class="ic" id="ovn" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5l11 7-11 7z"/></svg></button></div>
       <div class="ob"><span id="cur2">0:00</span><input type="range" id="seek2" min="0" max="100" value="0" step="0.1" aria-label="Seek"><span id="dur2">0:00</span><button id="qbtn" aria-label="Quality">⚙</button><button id="fill" aria-label="Zoom to fill">⤢</button><button id="fs" aria-label="Fullscreen">⛶</button></div></div></div>
   <h2 id="ft">—</h2><p id="fc"></p>
   <input type="range" id="seek" min="0" max="100" value="0" step="0.1" aria-label="Seek">
@@ -235,10 +239,11 @@ if('mediaSession'in navigator){const ms=navigator.mediaSession;
   ms.setActionHandler('seekto',d=>v.currentTime=d.seekTime)}
 const st=$('#stage'),ov=$('#ov');let ovT,lastTap=0,pd=0,pl=0;
 function ovShow(){ov.classList.add('on');clearTimeout(ovT);ovT=setTimeout(()=>{if(!v.paused)ov.classList.remove('on')},3000)}
-ov.onclick=e=>{if(e.target.closest('.ob,#cp'))return;const n=Date.now(),r=ov.getBoundingClientRect(),left=e.clientX-r.left<r.width/2;
+ov.onclick=e=>{if(e.target.closest('.ob,.ic'))return;const n=Date.now(),r=ov.getBoundingClientRect(),left=e.clientX-r.left<r.width/2;
   if(n-lastTap<300){v.currentTime+=left?-10:10;toast(left?'−10 s':'+10 s');lastTap=0}
   else{lastTap=n;ov.classList.contains('on')?ov.classList.remove('on'):ovShow()}};
 $('#cp').onclick=()=>{toggle();ovShow()};
+$('#ovn').onclick=()=>{queue.length&&step(1);ovShow()};$('#ovp').onclick=()=>{queue.length&&step(-1);ovShow()};
 $('#fill').onclick=()=>{st.classList.toggle('fill');toast(st.classList.contains('fill')?'Zoomed to fill':'Fit to screen');ovShow()};
 $('#fs').onclick=async()=>{try{
   if(document.fullscreenElement)await document.exitFullscreen();
