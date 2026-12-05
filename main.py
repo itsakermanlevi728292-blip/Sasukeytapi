@@ -168,7 +168,7 @@ def extract(video_id, kind):
             "quiet": True,
             "noplaylist": True,
             "skip_download": True,
-            "cachedir": os.path.join(os.path.dirname(DL_DIR.rstrip("/")), "ytdlp-cache"),
+            "cachedir": YT_CACHE_DIR,
             **js_runtime_opts(),
         }
         if clients:
@@ -337,6 +337,13 @@ from starlette.background import BackgroundTask
 DL_DIR = os.getenv("CACHE_DIR") or os.path.join(tempfile.gettempdir(), "mdl")
 os.makedirs(DL_DIR, exist_ok=True)
 
+# yt-dlp ka apna cache volume me nahi, /tmp me rahega (volume full hone ki wajah yehi tha)
+YT_CACHE_DIR = os.path.join(tempfile.gettempdir(), "ytdlp-cache")
+os.makedirs(YT_CACHE_DIR, exist_ok=True)
+_old_yt_cache = os.path.join(os.path.dirname(DL_DIR.rstrip("/")), "ytdlp-cache")
+if os.path.abspath(_old_yt_cache) != os.path.abspath(YT_CACHE_DIR):
+    shutil.rmtree(_old_yt_cache, ignore_errors=True)   # volume se purana cache saaf
+
 
 def parse_id(s):
     s = (s or "").strip()
@@ -417,7 +424,7 @@ def fetch_file(vid, kind):
             "quiet": True,
             "noplaylist": True,
             "progress_hooks": [lambda d, m=marks: m.setdefault("first", time.time())],
-            "cachedir": os.path.join(os.path.dirname(DL_DIR.rstrip("/")), "ytdlp-cache"),
+            "cachedir": YT_CACHE_DIR,
             **js_runtime_opts(),
         }
         if clients:
@@ -447,29 +454,45 @@ good_client = {"v": None, "set": False}
 _yc = os.getenv("YT_CLIENT")   # jaise: tv  ya  android_vr  ya  default
 if _yc:
     good_client = {"v": (None if _yc == "default" else [c.strip() for c in _yc.split(",")], True), "set": True}
-CACHE_TTL_FILES = int(os.getenv("FILE_CACHE_TTL", "86400"))   # seconds
-CACHE_MAX_MB = int(os.getenv("FILE_CACHE_MB", "1000"))
+CACHE_TTL_FILES = int(os.getenv("FILE_CACHE_TTL", "21600"))   # seconds (6 ghante)
+CACHE_MAX_MB = int(os.getenv("FILE_CACHE_MB", "250"))          # volume 500MB ka hai, isliye chhota
+MIN_FREE_MB = int(os.getenv("MIN_FREE_MB", "100"))             # itni jagah hamesha khali rahe
+
+
+def _rm(p):
+    try:
+        os.remove(p)
+        return True
+    except Exception:
+        return False
 
 
 def cleanup_cache():
-    """Purani files hatao (time ya size limit ke hisaab se)."""
+    """Purani files hatao: time limit, size limit aur minimum free space ke hisaab se."""
     try:
+        now = time.time()
         files = []
         for p in glob.glob(os.path.join(DL_DIR, "*")):
-            if p.endswith((".part", ".ytdl")):
+            if not os.path.isfile(p):
                 continue
-            files.append((os.path.getmtime(p), os.path.getsize(p), p))
-        now = time.time()
-        for m, sz, p in list(files):
-            if now - m > CACHE_TTL_FILES:
-                os.remove(p)
-                files.remove((m, sz, p))
+            m, sz = os.path.getmtime(p), os.path.getsize(p)
+            if ".part" in p or p.endswith(".ytdl"):
+                if now - m > 3600:       # atki hui adhoori downloads
+                    _rm(p)
+                continue
+            files.append((m, sz, p))
+        for item in list(files):
+            if now - item[0] > CACHE_TTL_FILES and _rm(item[2]):
+                files.remove(item)
         files.sort()
         total = sum(sz for _, sz, _ in files)
         while files and total > CACHE_MAX_MB * 1024 * 1024:
             m, sz, p = files.pop(0)
-            os.remove(p)
+            _rm(p)
             total -= sz
+        while files and shutil.disk_usage(DL_DIR).free < MIN_FREE_MB * 1024 * 1024:
+            m, sz, p = files.pop(0)
+            _rm(p)
     except Exception as e:
         print(f"[CACHE] cleanup error: {e}", flush=True)
 
@@ -544,7 +567,7 @@ def warm_extract(vid):
         "quiet": True,
         "noplaylist": True,
         "skip_download": True,
-        "cachedir": os.path.join(os.path.dirname(DL_DIR.rstrip("/")), "ytdlp-cache"),
+        "cachedir": YT_CACHE_DIR,
         **js_runtime_opts(),
     }
     clients, use_ck = good_client["v"] if good_client["set"] else (None, True)
@@ -562,6 +585,7 @@ def warm_extract(vid):
 @app.on_event("startup")
 async def warmup():
     import threading
+    cleanup_cache()   # volume full ho to start hote hi jagah banao
 
     def _w():
         try:
