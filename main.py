@@ -158,7 +158,7 @@ def extract(video_id, kind):
 
     fmt = {
         "audio": "bestaudio[ext=m4a]/bestaudio/best",
-        "video": "best[height<=720][ext=mp4]/best[ext=mp4]/best",
+        "video": VIDEO_FMT_HTTP,
         "live": "best",
     }[kind]
     tries = CLIENT_TRIES
@@ -360,6 +360,23 @@ def parse_id(s):
     raise HTTPException(400, "Invalid video id/url")
 
 
+HAS_FFMPEG = bool(shutil.which("ffmpeg"))
+VIDEO_FMT_HTTP = "best[height<=720][ext=mp4][protocol^=http]/best[ext=mp4][protocol^=http]/best[protocol^=http]"
+VIDEO_FMT = (
+    "bv*[height<=720][ext=mp4]+ba[ext=m4a]/" + VIDEO_FMT_HTTP if HAS_FFMPEG else VIDEO_FMT_HTTP
+)
+
+
+def _playable(p):
+    """File ke shuru ke bytes dekho: sach me mp4/m4a/webm hai ya kharab (jaise HLS .ts)?"""
+    try:
+        with open(p, "rb") as f:
+            h = f.read(12)
+        return h[4:8] == b"ftyp" or h[:4] == b"\x1a\x45\xdf\xa3"
+    except Exception:
+        return False
+
+
 def find_file(kind, vid):
     files = [p for p in glob.glob(os.path.join(DL_DIR, f"{kind}_{vid}.*")) if not p.endswith((".part", ".ytdl"))]
     return files[0] if files else None
@@ -404,6 +421,12 @@ def fetch_file(vid, kind):
     """yt-dlp se file download karke path return karo (kai YouTube clients try karta hai)."""
     t0 = time.time()
     existing = find_file(kind, vid)
+    if existing and not _playable(existing):
+        try:
+            os.remove(existing)       # purani kharab file hatao
+        except Exception:
+            pass
+        existing = None
     if existing and os.path.getsize(existing) > 0:
         try:
             os.utime(existing, None)  # popular files cache me rahein
@@ -413,7 +436,7 @@ def fetch_file(vid, kind):
         return existing
     fmt = {
         "audio": "bestaudio[ext=m4a][abr<=130]/bestaudio[ext=m4a]/bestaudio/best",
-        "video": "best[height<=720][ext=mp4]/best[ext=mp4]/best",
+        "video": VIDEO_FMT,
     }[kind]
     last_err = None
     tries = CLIENT_TRIES
@@ -429,6 +452,7 @@ def fetch_file(vid, kind):
             "quiet": True,
             "noplaylist": True,
             "progress_hooks": [lambda d, m=marks: m.setdefault("first", time.time())],
+            **({"merge_output_format": "mp4"} if (kind == "video" and HAS_FFMPEG) else {}),
             "cachedir": YT_CACHE_DIR,
             **js_runtime_opts(),
         }
@@ -442,6 +466,11 @@ def fetch_file(vid, kind):
             with yt_dlp.YoutubeDL(opts) as y:
                 y.download([f"https://www.youtube.com/watch?v={vid}"])
             path = find_file(kind, vid)
+            if path and os.path.getsize(path) > 0 and not _playable(path):
+                print(f"[DOWNLOAD] {vid} file playable nahi hai ({os.path.basename(path)}), agla client try", flush=True)
+                os.remove(path)
+                last_err = Exception("downloaded file is not playable")
+                path = None
             if path and os.path.getsize(path) > 0:
                 good_client["v"], good_client["set"] = (clients, use_ck), True
                 fs = marks.get("first", time.time())
@@ -537,6 +566,7 @@ def diag(x_admin_key: str = Header(None)):
         "cookies_loaded": bool(COOKIES_FILE),
         "cookies_size": os.path.getsize(COOKIES_FILE) if COOKIES_FILE else 0,
         "proxy": bool(PROXY),
+        "ffmpeg": HAS_FFMPEG,
     }
 
 
@@ -714,6 +744,8 @@ async def stream(request: Request, vid: str, type: str = "audio", file: int = 0,
             _seen.pop(tag, None)
             refund(k, kind)
         raise
+    if path.endswith(".webm"):
+        ctype = f"{kind}/webm"
     return FileResponse(path, media_type=ctype)
 
 
