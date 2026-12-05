@@ -193,7 +193,10 @@ $('#mprev').onclick=$('#prev').onclick=()=>queue.length&&step(-1);
 v.onended=()=>queue.length&&step(1);
 v.onplay=v.onpause=()=>{$('#mp').textContent=$('#pp').textContent=v.paused?'▶':'⏸'};
 v.onplaying=()=>{const t=queue[idx];if(t)$('#ms').textContent=$('#fc').textContent=t.channel||'FrostTune'};
-v.onerror=()=>{$('#ms').textContent=$('#fc').textContent='Could not play';toast('Could not play. Check your key/limit or try again.')};
+v.onerror=async()=>{let m='Could not play this one. Try again.';
+  try{const r=await fetch(v.currentSrc||v.src,{headers:{Range:'bytes=0-0'}});
+    if(!r.ok){const j=await r.json().catch(()=>({}));m=j.detail||('Server error '+r.status)}else r.body&&r.body.cancel()}catch{}
+  $('#ms').textContent=$('#fc').textContent='Could not play';toast(m)};
 v.ontimeupdate=()=>{const d=v.duration||0;$('#cur').textContent=fmt(v.currentTime);$('#dur').textContent=fmt(d);
   if(d){$('#seek').value=v.currentTime/d*100;$('#bar').style.width=v.currentTime/d*100+'%'}};
 $('#seek').oninput=e=>{if(v.duration)v.currentTime=e.target.value/100*v.duration};
