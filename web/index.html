@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090b1f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<title>FrostTune</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@1,600&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#090b1f;--sf:#151a45;--sf2:#1c2258;--ln:#2a2f6b;--ice:#b9a8ff;--ice2:#dcd3ff;--tx:#eef0ff;--mut:#8f95c9}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;color:var(--tx);font:15px/1.4 Manrope,system-ui,sans-serif;background:radial-gradient(120% 55% at 50% -8%,#2a2270 0%,var(--bg) 62%) fixed;min-height:100vh;padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+header{position:sticky;top:0;z-index:5;padding:calc(10px + env(safe-area-inset-top)) 14px 12px;background:rgba(9,11,31,.86);backdrop-filter:blur(14px)}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.brand img{width:40px;height:40px;border-radius:11px}
+.brand b{font:italic 600 26px Fraunces,Georgia,serif;letter-spacing:.2px}
+.brand b i{color:var(--ice);font-style:italic}
+.brand button{margin-left:auto;width:38px;height:38px;border-radius:50%;background:var(--sf);font-size:18px}
+form{display:flex;gap:8px}
+input[type=search],input[type=text]{flex:1;min-width:0;background:var(--sf);border:1px solid var(--ln);color:var(--tx);border-radius:999px;padding:12px 16px;font:inherit;outline:0}
+input:focus{border-color:var(--ice);box-shadow:0 0 0 3px rgba(185,168,255,.22)}
+form button{background:var(--ice);color:#14103a;font-weight:700;padding:0 20px;border-radius:999px}
+#res{padding:6px 14px}
+.hint{color:var(--mut);text-align:center;margin:44px 20px;line-height:1.6}
+.row{display:grid;grid-template-columns:104px 1fr;gap:12px;padding:10px 0;border-bottom:1px solid rgba(42,47,107,.6);align-items:center}
+.row img{width:104px;height:58px;object-fit:cover;border-radius:9px;background:var(--sf)}
+.row .t{font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.row .s{color:var(--mut);font-size:13px;margin:2px 0 7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{padding:5px 14px;border-radius:999px;border:1px solid var(--ln);font-size:13px;font-weight:600;margin-right:6px}
+.pill:first-of-type{background:var(--ice);color:#14103a;border-color:var(--ice)}
+.row.on .t{color:var(--ice)}
+#mini{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:6;background:var(--sf2);border:1px solid var(--ln);border-radius:18px;padding:8px 10px;display:none;align-items:center;gap:10px;box-shadow:0 0 28px rgba(140,110,255,.28);overflow:hidden}
+#mini.show{display:flex}
+#mini img{width:46px;height:46px;border-radius:10px;object-fit:cover}
+#mini .m{flex:1;min-width:0}
+#mini .m b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+#mini .m span{color:var(--mut);font-size:12px}
+.ic{width:42px;height:42px;border-radius:50%;font-size:18px}
+.ic.big{background:var(--ice);color:#14103a}
+#bar{position:absolute;left:0;top:0;height:2px;background:var(--ice);width:0}
+#full{position:fixed;inset:0;z-index:9;background:radial-gradient(120% 60% at 50% 0,#2a2270,#090b1f 70%);display:none;flex-direction:column;padding:calc(14px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom));overflow:auto}
+#full.show{display:flex}
+#stage{width:100%;max-width:520px;margin:12px auto;aspect-ratio:16/9;border-radius:18px;overflow:hidden;background:#05061a;box-shadow:0 0 50px rgba(140,110,255,.35);position:relative}
+#stage img,#stage video{width:100%;height:100%;object-fit:cover;display:block}
+#v{position:absolute;inset:0;object-fit:contain!important;background:#000}
+body.audio #v{opacity:0;pointer-events:none}
+#full h2{font:italic 600 22px/1.25 Fraunces,Georgia,serif;margin:14px auto 2px;max-width:520px;width:100%}
+#full p{color:var(--mut);margin:0 auto 14px;max-width:520px;width:100%}
+#seek{width:100%;max-width:520px;margin:0 auto;accent-color:var(--ice)}
+.tm{display:flex;justify-content:space-between;color:var(--mut);font-size:12px;max-width:520px;width:100%;margin:0 auto}
+.ctl{display:flex;justify-content:center;align-items:center;gap:22px;margin:18px 0}
+.ctl .ic{width:54px;height:54px;font-size:22px;background:var(--sf)}
+.ctl .ic.big{width:72px;height:72px;font-size:28px;background:var(--ice)}
+.seg{display:flex;background:var(--sf);border:1px solid var(--ln);border-radius:999px;padding:4px;max-width:260px;margin:0 auto}
+.seg button{flex:1;padding:9px;border-radius:999px;font-weight:600;color:var(--mut)}
+.seg button.on{background:var(--ice);color:#14103a}
+.x{align-self:flex-start;background:var(--sf);width:40px;height:40px;border-radius:50%;font-size:18px}
+dialog{background:var(--sf);color:var(--tx);border:1px solid var(--ln);border-radius:20px;padding:22px;width:min(92vw,380px)}
+dialog::backdrop{background:rgba(5,6,26,.75)}
+dialog h3{margin:0 0 6px;font:italic 600 22px Fraunces,Georgia,serif}
+dialog p{color:var(--mut);margin:0 0 14px;font-size:14px}
+dialog input{width:100%;margin-bottom:12px;border-radius:12px}
+dialog .go{width:100%;background:var(--ice);color:#14103a;font-weight:700;padding:12px;border-radius:12px}
+#toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#2b1f6b;border:1px solid var(--ice);padding:10px 16px;border-radius:12px;z-index:20;max-width:86vw;display:none;font-size:14px}
+:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
+@media (prefers-reduced-motion:no-preference){#mini.show{animation:up .25s ease-out}@keyframes up{from{transform:translateY(20px);opacity:0}}}
+</style>
+</head>
+<body class="audio">
+<header>
+  <div class="brand"><img src="logo.png" alt=""><b>Frost<i>Tune</i></b><button id="cog" aria-label="API key">⚙</button></div>
+  <form id="sf"><input type="search" id="q" placeholder="Search songs, artists, videos" autocomplete="off"><button>Search</button></form>
+</header>
+<main id="res"><p class="hint">Search any song or video.<br>Tap Audio to listen, Video to watch.</p></main>
+
+<div id="mini"><div id="bar"></div><img id="mt" alt=""><div class="m" id="mo"><b id="mn">—</b><span id="ms"></span></div>
+  <button class="ic" id="mprev" aria-label="Previous">⏮</button><button class="ic big" id="mp" aria-label="Play or pause">▶</button><button class="ic" id="mnext" aria-label="Next">⏭</button></div>
+
+<section id="full">
+  <button class="x" id="cl" aria-label="Close">⌄</button>
+  <div id="stage"><img id="art" alt=""><video id="v" playsinline></video></div>
+  <h2 id="ft">—</h2><p id="fc"></p>
+  <input type="range" id="seek" min="0" max="100" value="0" step="0.1" aria-label="Seek">
+  <div class="tm"><span id="cur">0:00</span><span id="dur">0:00</span></div>
+  <div class="ctl"><button class="ic" id="prev" aria-label="Previous">⏮</button><button class="ic big" id="pp" aria-label="Play or pause">▶</button><button class="ic" id="next" aria-label="Next">⏭</button></div>
+  <div class="seg"><button id="ma" class="on">Audio</button><button id="mv">Video</button></div>
+</section>
+
+<dialog id="kd"><h3>Your API key</h3><p>Paste the key from the bot (/getkey). It stays on this device.</p>
+  <input type="text" id="ki" placeholder="Sasukebots…" autocomplete="off"><button class="go" id="ks">Save</button></dialog>
+<div id="toast"></div>
+
+<script>
+const $=s=>document.querySelector(s),v=$('#v'),api=location.origin;
+let key=localStorage.getItem('ft_key')||'',list=[],idx=-1,mode='audio';
+const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=s=>{s=Math.floor(s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',3500)}
+const kd=$('#kd');function askKey(){$('#ki').value=key;kd.showModal()}
+$('#cog').onclick=askKey;
+$('#ks').onclick=()=>{key=$('#ki').value.trim();localStorage.setItem('ft_key',key);kd.close()};
+if(!key)askKey();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+$('#sf').onsubmit=async e=>{e.preventDefault();const q=$('#q').value.trim();if(!q)return;
+  if(!key)return askKey();
+  $('#res').innerHTML='<p class="hint">Searching…</p>';
+  try{const r=await fetch(`${api}/search?q=${encodeURIComponent(q)}&key=${encodeURIComponent(key)}`);
+    const j=await r.json();if(!r.ok)throw Error(j.detail||'Error '+r.status);
+    list=j.results;idx=-1;render()}
+  catch(err){$('#res').innerHTML='<p class="hint">Search failed.</p>';toast(err.message)}
+  document.activeElement.blur()};
+
+function render(){
+  $('#res').innerHTML=list.length?list.map((t,i)=>`<div class="row${i===idx?' on':''}"><img src="${t.thumb}" alt="" loading="lazy"><div><div class="t">${esc(t.title)}</div><div class="s">${esc(t.channel)}${t.duration?' · '+fmt(t.duration):''}</div><button class="pill" data-i="${i}" data-m="audio">Audio</button><button class="pill" data-i="${i}" data-m="video">Video</button></div></div>`).join(''):'<p class="hint">Nothing found. Try another search.</p>'}
+$('#res').onclick=e=>{const b=e.target.closest('.pill');if(b)play(+b.dataset.i,b.dataset.m)};
+
+function setMode(m){mode=m;document.body.className=m;$('#ma').classList.toggle('on',m==='audio');$('#mv').classList.toggle('on',m==='video')}
+function play(i,m,at){
+  if(i<0||i>=list.length)return;idx=i;if(m)setMode(m);
+  const t=list[i];
+  v.src=`${api}/stream/${t.id}?type=${mode}&key=${encodeURIComponent(key)}`;
+  if(at)v.addEventListener('loadedmetadata',()=>v.currentTime=at,{once:true});
+  v.play().catch(()=>{});
+  for(const s of['#mt','#art'])$(s).src=t.thumb;
+  $('#mn').textContent=$('#ft').textContent=t.title;
+  $('#ms').textContent=$('#fc').textContent=(t.channel||'')+' · loading…';
+  $('#mini').classList.add('show');render();
+  if('mediaSession'in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.channel||'',artwork:[{src:t.thumb}]})}
+}
+const step=d=>play((idx+d+list.length)%list.length);
+const toggle=()=>v.paused?v.play():v.pause();
+$('#mp').onclick=$('#pp').onclick=toggle;
+$('#mnext').onclick=$('#next').onclick=()=>list.length&&step(1);
+$('#mprev').onclick=$('#prev').onclick=()=>list.length&&step(-1);
+v.onended=()=>list.length&&step(1);
+v.onplay=v.onpause=()=>{$('#mp').textContent=$('#pp').textContent=v.paused?'▶':'⏸'};
+v.onplaying=()=>{const t=list[idx];if(t)$('#ms').textContent=$('#fc').textContent=t.channel||'FrostTune'};
+v.onerror=()=>{$('#ms').textContent=$('#fc').textContent='Could not play';toast('Could not play. Check your key/limit or try again.')};
+v.ontimeupdate=()=>{const d=v.duration||0;$('#cur').textContent=fmt(v.currentTime);$('#dur').textContent=fmt(d);
+  if(d){$('#seek').value=v.currentTime/d*100;$('#bar').style.width=v.currentTime/d*100+'%'}};
+$('#seek').oninput=e=>{if(v.duration)v.currentTime=e.target.value/100*v.duration};
+$('#ma').onclick=()=>switchMode('audio');$('#mv').onclick=()=>switchMode('video');
+function switchMode(m){if(m===mode)return;if(idx<0)return setMode(m);play(idx,m,v.currentTime)}
+$('#mo').onclick=$('#mt').onclick=()=>$('#full').classList.add('show');
+$('#cl').onclick=()=>$('#full').classList.remove('show');
+if('mediaSession'in navigator){const ms=navigator.mediaSession;
+  ms.setActionHandler('play',()=>v.play());ms.setActionHandler('pause',()=>v.pause());
+  ms.setActionHandler('nexttrack',()=>step(1));ms.setActionHandler('previoustrack',()=>step(-1));
+  ms.setActionHandler('seekto',d=>v.currentTime=d.seekTime)}
+</script>
+</body>
+</html>
