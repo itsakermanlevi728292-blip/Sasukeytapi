@@ -150,17 +150,13 @@ def refund(key, kind):
 _up_headers = {}   # (kind, video_id) -> yt-dlp ke http headers (sirf server ke andar)
 
 
-def extract(video_id, kind):
-    ck = (kind, video_id)
+def extract(video_id, kind, q="normal"):
+    ck = (kind, video_id, q)
     hit = cache.get(ck)
     if hit and hit[0] > time.time():
         return {**hit[1], "cached": True}
 
-    fmt = {
-        "audio": "bestaudio[ext=m4a]/bestaudio/best",
-        "video": VIDEO_FMT_HTTP,
-        "live": "best",
-    }[kind]
+    fmt = "best" if kind == "live" else fmt_for(kind, q)
     tries = CLIENT_TRIES
     if good_client["set"]:
         tries = [good_client["v"]] + [c for c in CLIENT_TRIES if c != good_client["v"]]
@@ -199,7 +195,7 @@ def extract(video_id, kind):
         raise HTTPException(502, "Stream URL nahi mila")
 
     fmt0 = (info.get("requested_formats") or [info])[0]
-    _up_headers[(kind, video_id)] = fmt0.get("http_headers") or info.get("http_headers") or {}
+    _up_headers[(kind, video_id, q)] = fmt0.get("http_headers") or info.get("http_headers") or {}
     data = {
         "id": video_id,
         "title": info.get("title"),
@@ -367,6 +363,26 @@ VIDEO_FMT = (
 )
 
 
+AUDIO_FMT = {
+    "low": "bestaudio[ext=m4a][abr<=64]/worstaudio[ext=m4a]/worstaudio",
+    "normal": "bestaudio[ext=m4a][abr<=130]/bestaudio[ext=m4a]/bestaudio/best",
+    "high": "bestaudio[ext=m4a]/bestaudio/best",
+}
+VIDEO_H = {"low": 240, "normal": 360, "hd": 720}
+
+
+def fmt_for(kind, q):
+    """Quality (q) ke hisaab se yt-dlp format. Video: sirf seedhi mp4 (audio saath), HD me ffmpeg ho to jodta hai."""
+    if kind == "audio":
+        return AUDIO_FMT.get(q, AUDIO_FMT["normal"])
+    h = VIDEO_H.get(q, 360)
+    http = (f"best[height<={h}][ext=mp4][protocol^=http]/best[height<={h}][protocol^=http]/"
+            "best[ext=mp4][protocol^=http]/best[protocol^=http]")
+    if q == "hd" and HAS_FFMPEG:
+        return f"bv*[height<={h}][ext=mp4]+ba[ext=m4a]/" + http
+    return http
+
+
 def _playable(p):
     """File ke shuru ke bytes dekho: sach me mp4/m4a/webm hai ya kharab (jaise HLS .ts)?"""
     try:
@@ -417,10 +433,11 @@ def js_runtime_opts():
     return opts
 
 
-def fetch_file(vid, kind):
+def fetch_file(vid, kind, q="normal"):
     """yt-dlp se file download karke path return karo (kai YouTube clients try karta hai)."""
     t0 = time.time()
-    existing = find_file(kind, vid)
+    name = kind if q == "normal" else f"{kind}-{q}"   # alag quality = alag cache file
+    existing = find_file(name, vid)
     if existing and not _playable(existing):
         try:
             os.remove(existing)       # purani kharab file hatao
@@ -434,10 +451,7 @@ def fetch_file(vid, kind):
             pass
         print(f"[TIMING] CACHE HIT {kind} {vid}", flush=True)
         return existing
-    fmt = {
-        "audio": "bestaudio[ext=m4a][abr<=130]/bestaudio[ext=m4a]/bestaudio/best",
-        "video": VIDEO_FMT,
-    }[kind]
+    fmt = fmt_for(kind, q)
     last_err = None
     tries = CLIENT_TRIES
     if good_client["set"]:  # jo client pichli baar chala, use pehle try karo
@@ -448,11 +462,11 @@ def fetch_file(vid, kind):
         t_try = time.time()
         opts = {
             "format": fmt,
-            "outtmpl": os.path.join(DL_DIR, f"{kind}_{vid}.%(ext)s"),
+            "outtmpl": os.path.join(DL_DIR, f"{name}_{vid}.%(ext)s"),
             "quiet": True,
             "noplaylist": True,
             "progress_hooks": [lambda d, m=marks: m.setdefault("first", time.time())],
-            **({"merge_output_format": "mp4"} if (kind == "video" and HAS_FFMPEG) else {}),
+            **({"merge_output_format": "mp4"} if (kind == "video" and q == "hd" and HAS_FFMPEG) else {}),
             "cachedir": YT_CACHE_DIR,
             **js_runtime_opts(),
         }
@@ -465,7 +479,7 @@ def fetch_file(vid, kind):
         try:
             with yt_dlp.YoutubeDL(opts) as y:
                 y.download([f"https://www.youtube.com/watch?v={vid}"])
-            path = find_file(kind, vid)
+            path = find_file(name, vid)
             if path and os.path.getsize(path) > 0 and not _playable(path):
                 print(f"[DOWNLOAD] {vid} file playable nahi hai ({os.path.basename(path)}), agla client try", flush=True)
                 os.remove(path)
@@ -683,10 +697,12 @@ def _open_upstream(url, headers, rng):
 
 
 @app.get("/stream/{vid}")
-async def stream(request: Request, vid: str, type: str = "audio", file: int = 0, key: str = Query(None), x_api_key: str = Header(None)):
+async def stream(request: Request, vid: str, type: str = "audio", q: str = "normal", file: int = 0, key: str = Query(None), x_api_key: str = Header(None)):
     k = key or x_api_key
     kind = "video" if type == "video" else "audio"
     valid_id(vid)
+    if q not in ("low", "normal", "high", "hd"):
+        q = "normal"
     get_row(k)
     now = time.time()
     for t, ts in list(_seen.items()):
@@ -702,12 +718,13 @@ async def stream(request: Request, vid: str, type: str = "audio", file: int = 0,
     # 1) Seedha YouTube se pipe karo: pehla chunk aate hi play shuru, seek bhi chalta hai
     up = None
     try:
-        if file:                      # app ne bola: seedha pipe mat karo, file wala tareeka
+        if file or (kind == "video" and q == "hd" and HAS_FFMPEG):   # HD jodna padta hai -> file tareeka
+            # app ne bola: seedha pipe mat karo, file wala tareeka
             raise LookupError
-        info = await run_in_threadpool(extract, vid, kind)
+        info = await run_in_threadpool(extract, vid, kind, q)
         if any(x in info["url"] for x in ("m3u8", "/manifest/")):
             raise ValueError("HLS link, direct play nahi ho sakta")
-        up = await run_in_threadpool(_open_upstream, info["url"], _up_headers.get((kind, vid)), request.headers.get("range"))
+        up = await run_in_threadpool(_open_upstream, info["url"], _up_headers.get((kind, vid, q)), request.headers.get("range"))
         ct = (up.headers.get("Content-Type") or "").lower()
         if not (ct.startswith(("audio/", "video/")) or ct == "application/octet-stream"):
             up.close()
@@ -716,7 +733,7 @@ async def stream(request: Request, vid: str, type: str = "audio", file: int = 0,
     except LookupError:
         pass
     except Exception as e:
-        cache.pop((kind, vid), None)       # purana/expired link hatao
+        cache.pop((kind, vid, q), None)       # purana/expired link hatao
         print(f"[STREAM] direct fail {vid}: {str(e)[:150]}", flush=True)
     if up is not None:
         hdrs = {"Accept-Ranges": "bytes", "Cache-Control": "no-store"}
@@ -738,7 +755,7 @@ async def stream(request: Request, vid: str, type: str = "audio", file: int = 0,
 
     # 2) Backup: pehle file download, phir bhejo (purana tareeka)
     try:
-        path = await run_in_threadpool(fetch_file, vid, kind)
+        path = await run_in_threadpool(fetch_file, vid, kind, q)
     except HTTPException:
         if fresh:
             _seen.pop(tag, None)
