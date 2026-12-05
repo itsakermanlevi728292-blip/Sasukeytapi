@@ -673,7 +673,14 @@ async def stream(request: Request, vid: str, type: str = "audio", key: str = Que
     up = None
     try:
         info = await run_in_threadpool(extract, vid, kind)
+        if any(x in info["url"] for x in ("m3u8", "/manifest/")):
+            raise ValueError("HLS link, direct play nahi ho sakta")
         up = await run_in_threadpool(_open_upstream, info["url"], _up_headers.get((kind, vid)), request.headers.get("range"))
+        ct = (up.headers.get("Content-Type") or "").lower()
+        if not (ct.startswith(("audio/", "video/")) or ct == "application/octet-stream"):
+            up.close()
+            up = None
+            raise ValueError(f"bad content-type {ct}")
     except Exception as e:
         cache.pop((kind, vid), None)       # purana/expired link hatao
         print(f"[STREAM] direct fail {vid}: {str(e)[:150]}", flush=True)
