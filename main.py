@@ -653,7 +653,7 @@ def _open_upstream(url, headers, rng):
 
 
 @app.get("/stream/{vid}")
-async def stream(request: Request, vid: str, type: str = "audio", key: str = Query(None), x_api_key: str = Header(None)):
+async def stream(request: Request, vid: str, type: str = "audio", file: int = 0, key: str = Query(None), x_api_key: str = Header(None)):
     k = key or x_api_key
     kind = "video" if type == "video" else "audio"
     valid_id(vid)
@@ -672,6 +672,8 @@ async def stream(request: Request, vid: str, type: str = "audio", key: str = Que
     # 1) Seedha YouTube se pipe karo: pehla chunk aate hi play shuru, seek bhi chalta hai
     up = None
     try:
+        if file:                      # app ne bola: seedha pipe mat karo, file wala tareeka
+            raise LookupError
         info = await run_in_threadpool(extract, vid, kind)
         if any(x in info["url"] for x in ("m3u8", "/manifest/")):
             raise ValueError("HLS link, direct play nahi ho sakta")
@@ -681,6 +683,8 @@ async def stream(request: Request, vid: str, type: str = "audio", key: str = Que
             up.close()
             up = None
             raise ValueError(f"bad content-type {ct}")
+    except LookupError:
+        pass
     except Exception as e:
         cache.pop((kind, vid), None)       # purana/expired link hatao
         print(f"[STREAM] direct fail {vid}: {str(e)[:150]}", flush=True)
