@@ -44,7 +44,7 @@ form button{background:var(--ice);color:#14103a;font-weight:700;padding:0 20px;b
 #bar{position:absolute;left:0;top:0;height:2px;background:var(--ice);width:0}
 #full{position:fixed;inset:0;z-index:9;background:radial-gradient(120% 60% at 50% 0,#2a2270,#090b1f 70%);display:none;flex-direction:column;padding:calc(14px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom));overflow:auto}
 #full.show{display:flex}
-#stage{width:100%;max-width:520px;margin:12px auto;aspect-ratio:16/9;border-radius:18px;overflow:hidden;background:#05061a;box-shadow:0 0 50px rgba(140,110,255,.35);position:relative}
+#stage{margin:12px -18px;aspect-ratio:16/9;background:#05061a;position:relative;overflow:hidden;flex:none}
 #stage img,#stage video{width:100%;height:100%;object-fit:cover;display:block}
 #v{position:absolute;inset:0;object-fit:contain!important;background:#000}
 body.audio #v{opacity:0;pointer-events:none}
@@ -83,6 +83,15 @@ header{position:sticky}
 .hi{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid rgba(42,47,107,.5)}
 .hi b{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hi button{color:var(--mut);padding:4px 8px}
 #fh{background:var(--sf);width:46px;height:46px;border-radius:50%;font-size:22px;color:var(--ice);margin:0 auto 14px;display:block}
+#ov{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:linear-gradient(transparent 55%,rgba(0,0,0,.72));opacity:0;transition:opacity .2s}
+body.video #ov{display:flex}#ov.on{opacity:1}
+#ov .ob{position:absolute;left:10px;right:10px;bottom:6px;display:flex;align-items:center;gap:8px;font-size:12px;color:#fff}
+#ov .ob input{flex:1;min-width:0;accent-color:var(--ice)}
+#ov .ob button{font-size:20px;width:36px;height:36px;color:#fff}
+#cp{background:rgba(9,11,31,.62)!important;color:#fff}
+#stage.fill #v{object-fit:cover!important}
+#stage:fullscreen{margin:0;aspect-ratio:auto;border-radius:0}
+@media(min-width:760px){#stage{margin:12px auto;width:100%;max-width:760px;border-radius:16px}}
 </style>
 </head>
 <body class="audio">
@@ -103,7 +112,9 @@ header{position:sticky}
 
 <section id="full">
   <button class="x" id="cl" aria-label="Close">⌄</button>
-  <div id="stage"><img id="art" alt=""><video id="v" playsinline></video></div>
+  <div id="stage"><img id="art" alt=""><video id="v" playsinline></video>
+    <div id="ov"><button class="ic big" id="cp" aria-label="Play or pause">▶</button>
+      <div class="ob"><span id="cur2">0:00</span><input type="range" id="seek2" min="0" max="100" value="0" step="0.1" aria-label="Seek"><span id="dur2">0:00</span><button id="fill" aria-label="Zoom to fill">⤢</button><button id="fs" aria-label="Fullscreen">⛶</button></div></div></div>
   <h2 id="ft">—</h2><p id="fc"></p>
   <input type="range" id="seek" min="0" max="100" value="0" step="0.1" aria-label="Seek">
   <div class="tm"><span id="cur">0:00</span><span id="dur">0:00</span></div>
@@ -182,7 +193,7 @@ function play(i,m,at){
   for(const s of['#mt','#art'])$(s).src=t.thumb;
   $('#mn').textContent=$('#ft').textContent=t.title;
   $('#ms').textContent=$('#fc').textContent=(t.channel||'')+' · loading…';
-  $('#mini').classList.add('show');markOn();updHeart();
+  $('#mini').classList.add('show');markOn();updHeart();ovShow();
   if('mediaSession'in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.channel||'',artwork:[{src:t.thumb}]})}
 }
 const step=d=>play((idx+d+queue.length)%queue.length);
@@ -191,7 +202,7 @@ $('#mp').onclick=$('#pp').onclick=toggle;
 $('#mnext').onclick=$('#next').onclick=()=>queue.length&&step(1);
 $('#mprev').onclick=$('#prev').onclick=()=>queue.length&&step(-1);
 v.onended=()=>queue.length&&step(1);
-v.onplay=v.onpause=()=>{$('#mp').textContent=$('#pp').textContent=v.paused?'▶':'⏸'};
+v.onplay=v.onpause=()=>{$('#mp').textContent=$('#pp').textContent=$('#cp').textContent=v.paused?'▶':'⏸'};
 v.onplaying=()=>{const t=queue[idx];if(t)$('#ms').textContent=$('#fc').textContent=t.channel||'FrostTune'};
 v.onerror=async()=>{
   if(!fb){fb=true;$('#ms').textContent=$('#fc').textContent='Switching to backup…';v.src=baseUrl+'&file=1';v.play().catch(()=>{});return}
@@ -201,7 +212,8 @@ v.onerror=async()=>{
     else{m+=` Server sent ${r.headers.get('content-type')} (${r.status}).`;r.body&&r.body.cancel()}}catch{}
   $('#ms').textContent=$('#fc').textContent='Could not play';toast(m)};
 v.ontimeupdate=()=>{const d=v.duration||0;$('#cur').textContent=fmt(v.currentTime);$('#dur').textContent=fmt(d);
-  if(d){$('#seek').value=v.currentTime/d*100;$('#bar').style.width=v.currentTime/d*100+'%'}};
+  $('#cur2').textContent=fmt(v.currentTime);$('#dur2').textContent=fmt(d);
+  if(d){$('#seek2').value=$('#seek').value=v.currentTime/d*100;$('#bar').style.width=v.currentTime/d*100+'%'}};
 $('#seek').oninput=e=>{if(v.duration)v.currentTime=e.target.value/100*v.duration};
 $('#ma').onclick=()=>switchMode('audio');$('#mv').onclick=()=>switchMode('video');
 function switchMode(m){if(m===mode)return;if(idx<0)return setMode(m);play(idx,m,v.currentTime)}
@@ -211,6 +223,23 @@ if('mediaSession'in navigator){const ms=navigator.mediaSession;
   ms.setActionHandler('play',()=>v.play());ms.setActionHandler('pause',()=>v.pause());
   ms.setActionHandler('nexttrack',()=>step(1));ms.setActionHandler('previoustrack',()=>step(-1));
   ms.setActionHandler('seekto',d=>v.currentTime=d.seekTime)}
+const st=$('#stage'),ov=$('#ov');let ovT,lastTap=0,pd=0,pl=0;
+function ovShow(){ov.classList.add('on');clearTimeout(ovT);ovT=setTimeout(()=>{if(!v.paused)ov.classList.remove('on')},3000)}
+ov.onclick=e=>{if(e.target.closest('.ob,#cp'))return;const n=Date.now(),r=ov.getBoundingClientRect(),left=e.clientX-r.left<r.width/2;
+  if(n-lastTap<300){v.currentTime+=left?-10:10;toast(left?'−10 s':'+10 s');lastTap=0}
+  else{lastTap=n;ov.classList.contains('on')?ov.classList.remove('on'):ovShow()}};
+$('#cp').onclick=()=>{toggle();ovShow()};
+$('#fill').onclick=()=>{st.classList.toggle('fill');toast(st.classList.contains('fill')?'Zoomed to fill':'Fit to screen');ovShow()};
+$('#fs').onclick=async()=>{try{
+  if(document.fullscreenElement)await document.exitFullscreen();
+  else{await st.requestFullscreen();if(screen.orientation&&screen.orientation.lock)screen.orientation.lock('landscape').catch(()=>{})}
+  }catch(e){toast('Fullscreen not supported here')}ovShow()};
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&screen.orientation&&screen.orientation.unlock)screen.orientation.unlock()});
+$('#seek2').oninput=e=>{if(v.duration)v.currentTime=e.target.value/100*v.duration;ovShow()};
+const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+st.addEventListener('touchstart',e=>{if(e.touches.length===2)pd=pl=dist(e.touches)},{passive:true});
+st.addEventListener('touchmove',e=>{if(pd&&e.touches.length===2)pl=dist(e.touches)},{passive:true});
+st.addEventListener('touchend',e=>{if(pd&&e.touches.length<2){const r=pl/pd;if(r>1.15)st.classList.add('fill');else if(r<.87)st.classList.remove('fill');pd=0}});
 show('home');
 </script>
 </body>
