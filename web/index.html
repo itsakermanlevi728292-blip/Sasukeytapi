@@ -42,14 +42,14 @@ form button{background:var(--ice);color:#14103a;font-weight:700;padding:0 20px;b
 .ic{width:42px;height:42px;border-radius:50%;font-size:18px}
 .ic.big{background:var(--ice);color:#14103a}
 #bar{position:absolute;left:0;top:0;height:2px;background:var(--ice);width:0}
-#full{position:fixed;inset:0;z-index:9;background:radial-gradient(120% 60% at 50% 0,#2a2270,#090b1f 70%);display:none;flex-direction:column;padding:calc(14px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom));overflow:auto}
+#full{position:fixed;inset:0;z-index:9;background:radial-gradient(120% 60% at 50% 0,#2a2270,#090b1f 70%);display:none;flex-direction:column;padding:env(safe-area-inset-top) 18px calc(18px + env(safe-area-inset-bottom));overflow:auto}
 #full.show{display:flex}
-#stage{margin:12px -18px;aspect-ratio:16/9;background:#05061a;position:relative;overflow:hidden;flex:none}
+#stage{margin:0 -18px 12px;aspect-ratio:16/9;background:#05061a;position:relative;overflow:hidden;flex:none}
 #stage img,#stage video{width:100%;height:100%;object-fit:cover;display:block}
 #v{position:absolute;inset:0;object-fit:contain!important;background:#000}
 body.audio #v{opacity:0;pointer-events:none}
-#full h2{font:italic 600 22px/1.25 Fraunces,Georgia,serif;margin:14px auto 2px;max-width:520px;width:100%}
-#full p{color:var(--mut);margin:0 auto 14px;max-width:520px;width:100%}
+#full h2{font:italic 600 17px/1.3 Fraunces,Georgia,serif;margin:2px auto;max-width:520px;width:100%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#full p{color:var(--mut);font-size:13px;margin:0 auto 10px;max-width:520px;width:100%}
 #seek{width:100%;max-width:520px;margin:0 auto;accent-color:var(--ice)}
 .tm{display:flex;justify-content:space-between;color:var(--mut);font-size:12px;max-width:520px;width:100%;margin:0 auto}
 .ctl{display:flex;justify-content:center;align-items:center;gap:22px;margin:18px 0}
@@ -58,7 +58,7 @@ body.audio #v{opacity:0;pointer-events:none}
 .seg{display:flex;background:var(--sf);border:1px solid var(--ln);border-radius:999px;padding:4px;max-width:260px;margin:0 auto}
 .seg button{flex:1;padding:9px;border-radius:999px;font-weight:600;color:var(--mut)}
 .seg button.on{background:var(--ice);color:#14103a}
-.x{align-self:flex-start;background:var(--sf);width:40px;height:40px;border-radius:50%;font-size:18px}
+.x{position:absolute;top:8px;left:8px;z-index:3;background:rgba(9,11,31,.6);width:40px;height:40px;border-radius:50%;font-size:18px;color:#fff}#stage:fullscreen .x{display:none}
 dialog{background:var(--sf);color:var(--tx);border:1px solid var(--ln);border-radius:20px;padding:22px;width:min(92vw,380px)}
 dialog::backdrop{background:rgba(5,6,26,.75)}
 dialog h3{margin:0 0 6px;font:italic 600 22px Fraunces,Georgia,serif}
@@ -92,6 +92,10 @@ body.video #ov{display:flex}#ov.on{opacity:1}
 #stage.fill #v{object-fit:cover!important}
 #stage:fullscreen{margin:0;aspect-ratio:auto;border-radius:0}
 @media(min-width:760px){#stage{margin:12px auto;width:100%;max-width:760px;border-radius:16px}}
+.ic{display:grid;place-items:center}.ic svg{width:46%;height:46%;fill:currentColor;display:block}
+dialog .seg{max-width:none;margin:0 0 14px}dialog .seg button{padding:8px 4px;font-size:13px}
+dialog .note{font-size:12px;margin:0 0 14px}dialog h4{margin:0 0 6px;font-size:14px;color:var(--ice2)}
+.qlink{display:block;margin:12px auto 0;color:var(--ice);font-weight:600;padding:8px 14px}
 </style>
 </head>
 <body class="audio">
@@ -108,27 +112,33 @@ body.video #ov{display:flex}#ov.on{opacity:1}
 </nav>
 
 <div id="mini"><div id="bar"></div><img id="mt" alt=""><div class="m" id="mo"><b id="mn">—</b><span id="ms"></span></div>
-  <button class="ic" id="mprev" aria-label="Previous">⏮</button><button class="ic big" id="mp" aria-label="Play or pause">▶</button><button class="ic" id="mnext" aria-label="Next">⏭</button></div>
+  <button class="ic" id="mprev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button><button class="ic big" id="mp" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button><button class="ic" id="mnext" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5l11 7-11 7z"/></svg></button></div>
 
 <section id="full">
-  <button class="x" id="cl" aria-label="Close">⌄</button>
-  <div id="stage"><img id="art" alt=""><video id="v" playsinline></video>
-    <div id="ov"><button class="ic big" id="cp" aria-label="Play or pause">▶</button>
-      <div class="ob"><span id="cur2">0:00</span><input type="range" id="seek2" min="0" max="100" value="0" step="0.1" aria-label="Seek"><span id="dur2">0:00</span><button id="fill" aria-label="Zoom to fill">⤢</button><button id="fs" aria-label="Fullscreen">⛶</button></div></div></div>
+  <div id="stage"><button class="x" id="cl" aria-label="Close">⌄</button><img id="art" alt=""><video id="v" playsinline></video>
+    <div id="ov"><button class="ic big" id="cp" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+      <div class="ob"><span id="cur2">0:00</span><input type="range" id="seek2" min="0" max="100" value="0" step="0.1" aria-label="Seek"><span id="dur2">0:00</span><button id="qbtn" aria-label="Quality">⚙</button><button id="fill" aria-label="Zoom to fill">⤢</button><button id="fs" aria-label="Fullscreen">⛶</button></div></div></div>
   <h2 id="ft">—</h2><p id="fc"></p>
   <input type="range" id="seek" min="0" max="100" value="0" step="0.1" aria-label="Seek">
   <div class="tm"><span id="cur">0:00</span><span id="dur">0:00</span></div>
-  <div class="ctl"><button class="ic" id="prev" aria-label="Previous">⏮</button><button class="ic big" id="pp" aria-label="Play or pause">▶</button><button class="ic" id="next" aria-label="Next">⏭</button></div>
+  <div class="ctl"><button class="ic" id="prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button><button class="ic big" id="pp" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button><button class="ic" id="next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5l11 7-11 7z"/></svg></button></div>
   <button id="fh" aria-label="Save">♡</button>
   <div class="seg"><button id="ma" class="on">Audio</button><button id="mv">Video</button></div>
+  <button class="qlink" id="qb2">⚙ Quality</button>
 </section>
 
 <dialog id="kd"><h3>Your API key</h3><p>Paste the key from the bot (/getkey). It stays on this device.</p>
   <input type="text" id="ki" placeholder="Sasukebots…" autocomplete="off"><button class="go" id="ks">Save</button></dialog>
+<dialog id="qd"><h3>Quality</h3>
+  <h4>Audio</h4><div class="seg" data-k="aq"><button data-v="auto">Auto</button><button data-v="low">Saver</button><button data-v="normal">Normal</button><button data-v="high">High</button></div>
+  <h4>Video</h4><div class="seg" data-k="vq"><button data-v="auto">Auto</button><button data-v="low">240p</button><button data-v="normal">360p</button><button data-v="hd">720p</button></div>
+  <p class="note">Auto picks a lower quality on slow networks or Data Saver. Higher video quality can take longer to start and uses more data.</p>
+  <button class="go" id="qc">Done</button></dialog>
 <div id="toast"></div>
 
 <script>
 const $=s=>document.querySelector(s),v=$('#v'),api=location.origin;
+const PLAY='<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>',PAUSE='<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>';
 const ld=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},sv=(k,x)=>{try{localStorage.setItem(k,JSON.stringify(x))}catch{}};
 let fb=false,baseUrl='',key=localStorage.getItem('ft_key')||'',cur=[],queue=[],idx=-1,mode='audio',tab='home',lastRes=[],cid='';
 let hist=ld('ft_h',[]),saved=ld('ft_s',[]),plays=ld('ft_p',{}),recent=ld('ft_r',[]);
@@ -187,7 +197,7 @@ function play(i,m,at){
   if(i<0||i>=queue.length)return;idx=i;if(m)setMode(m);
   const t=queue[i];cid=t.id;
   if(!at){plays[t.id]={...slim(t),n:(plays[t.id]?.n||0)+1};recent=[slim(t),...recent.filter(x=>x.id!==t.id)].slice(0,20);sv('ft_p',plays);sv('ft_r',recent)}
-  fb=false;baseUrl=`${api}/stream/${t.id}?type=${mode}&key=${encodeURIComponent(key)}`;v.src=baseUrl;
+  fb=false;baseUrl=`${api}/stream/${t.id}?type=${mode}&q=${qual(mode)}&key=${encodeURIComponent(key)}`;v.src=baseUrl;
   if(at)v.addEventListener('loadedmetadata',()=>v.currentTime=at,{once:true});
   v.play().catch(()=>{});
   for(const s of['#mt','#art'])$(s).src=t.thumb;
@@ -202,7 +212,7 @@ $('#mp').onclick=$('#pp').onclick=toggle;
 $('#mnext').onclick=$('#next').onclick=()=>queue.length&&step(1);
 $('#mprev').onclick=$('#prev').onclick=()=>queue.length&&step(-1);
 v.onended=()=>queue.length&&step(1);
-v.onplay=v.onpause=()=>{$('#mp').textContent=$('#pp').textContent=$('#cp').textContent=v.paused?'▶':'⏸'};
+v.onplay=v.onpause=()=>{$('#mp').innerHTML=$('#pp').innerHTML=$('#cp').innerHTML=v.paused?PLAY:PAUSE};
 v.onplaying=()=>{const t=queue[idx];if(t)$('#ms').textContent=$('#fc').textContent=t.channel||'FrostTune'};
 v.onerror=async()=>{
   if(!fb){fb=true;$('#ms').textContent=$('#fc').textContent='Switching to backup…';v.src=baseUrl+'&file=1';v.play().catch(()=>{});return}
@@ -240,6 +250,14 @@ const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
 st.addEventListener('touchstart',e=>{if(e.touches.length===2)pd=pl=dist(e.touches)},{passive:true});
 st.addEventListener('touchmove',e=>{if(pd&&e.touches.length===2)pl=dist(e.touches)},{passive:true});
 st.addEventListener('touchend',e=>{if(pd&&e.touches.length<2){const r=pl/pd;if(r>1.15)st.classList.add('fill');else if(r<.87)st.classList.remove('fill');pd=0}});
+let pref=ld('ft_q',{aq:'auto',vq:'auto'});
+function qual(k){const p=pref[k==='audio'?'aq':'vq'];if(p!=='auto')return p;const c=navigator.connection||{};return(c.saveData||/2g|3g/.test(c.effectiveType||''))?'low':'normal'}
+function paintQ(){document.querySelectorAll('#qd .seg').forEach(g=>g.querySelectorAll('button').forEach(b=>b.classList.toggle('on',pref[g.dataset.k]===b.dataset.v)))}
+$('#qbtn').onclick=$('#qb2').onclick=()=>{paintQ();$('#qd').showModal()};
+$('#qc').onclick=()=>$('#qd').close();
+$('#qd').onclick=e=>{const b=e.target.closest('.seg button');if(!b)return;const k=b.parentElement.dataset.k;
+  pref[k]=b.dataset.v;sv('ft_q',pref);paintQ();
+  if(idx>=0&&(k==='aq')===(mode==='audio')){toast('Changing quality…');play(idx,null,v.currentTime||0.01)}};
 show('home');
 </script>
 </body>
