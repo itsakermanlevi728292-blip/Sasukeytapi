@@ -12,7 +12,7 @@
 <style>
 :root{--bg:#090b1f;--sf:#151a45;--sf2:#1c2258;--ln:#2a2f6b;--ice:#b9a8ff;--ice2:#dcd3ff;--tx:#eef0ff;--mut:#8f95c9}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;color:var(--tx);font:15px/1.4 Manrope,system-ui,sans-serif;background:radial-gradient(120% 55% at 50% -8%,#2a2270 0%,var(--bg) 62%) fixed;min-height:100vh;padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+body{margin:0;color:var(--tx);font:15px/1.4 Manrope,system-ui,sans-serif;background:radial-gradient(120% 55% at 50% -8%,#2a2270 0%,var(--bg) 62%) fixed;min-height:100vh;padding-bottom:calc(150px + env(safe-area-inset-bottom))}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 header{position:sticky;top:0;z-index:5;padding:calc(10px + env(safe-area-inset-top)) 14px 12px;background:rgba(9,11,31,.86);backdrop-filter:blur(14px)}
 .brand{display:flex;align-items:center;gap:10px;margin-bottom:10px}
@@ -33,7 +33,7 @@ form button{background:var(--ice);color:#14103a;font-weight:700;padding:0 20px;b
 .pill{padding:5px 14px;border-radius:999px;border:1px solid var(--ln);font-size:13px;font-weight:600;margin-right:6px}
 .pill:first-of-type{background:var(--ice);color:#14103a;border-color:var(--ice)}
 .row.on .t{color:var(--ice)}
-#mini{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:6;background:var(--sf2);border:1px solid var(--ln);border-radius:18px;padding:8px 10px;display:none;align-items:center;gap:10px;box-shadow:0 0 28px rgba(140,110,255,.28);overflow:hidden}
+#mini{position:fixed;left:8px;right:8px;bottom:calc(70px + env(safe-area-inset-bottom));z-index:6;background:var(--sf2);border:1px solid var(--ln);border-radius:18px;padding:8px 10px;display:none;align-items:center;gap:10px;box-shadow:0 0 28px rgba(140,110,255,.28);overflow:hidden}
 #mini.show{display:flex}
 #mini img{width:46px;height:46px;border-radius:10px;object-fit:cover}
 #mini .m{flex:1;min-width:0}
@@ -65,17 +65,38 @@ dialog h3{margin:0 0 6px;font:italic 600 22px Fraunces,Georgia,serif}
 dialog p{color:var(--mut);margin:0 0 14px;font-size:14px}
 dialog input{width:100%;margin-bottom:12px;border-radius:12px}
 dialog .go{width:100%;background:var(--ice);color:#14103a;font-weight:700;padding:12px;border-radius:12px}
-#toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#2b1f6b;border:1px solid var(--ice);padding:10px 16px;border-radius:12px;z-index:20;max-width:86vw;display:none;font-size:14px}
+#toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#2b1f6b;border:1px solid var(--ice);padding:10px 16px;border-radius:12px;z-index:20;max-width:86vw;display:none;font-size:14px}
 :focus-visible{outline:2px solid var(--ice);outline-offset:2px}
 @media (prefers-reduced-motion:no-preference){#mini.show{animation:up .25s ease-out}@keyframes up{from{transform:translateY(20px);opacity:0}}}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:7;display:flex;background:rgba(9,11,31,.94);backdrop-filter:blur(14px);border-top:1px solid var(--ln);padding:6px 0 calc(6px + env(safe-area-inset-bottom))}
+nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-weight:600;color:var(--mut);padding:4px}
+nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav button.on{color:var(--ice2)}nav button.on svg{stroke:var(--ice);fill:rgba(185,168,255,.22)}
+h3{font:italic 600 21px Fraunces,Georgia,serif;margin:18px 0 8px}
+.hs{display:flex;gap:12px;overflow-x:auto;padding-bottom:6px;scrollbar-width:none}
+.card{flex:0 0 138px}.card img{width:138px;height:138px;object-fit:cover;border-radius:14px;background:var(--sf);display:block}
+.card b{display:block;font-size:13px;margin-top:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card.on b{color:var(--ice)}
+.hrt{float:right;font-size:22px;color:var(--ice);width:36px;height:30px;margin-top:-3px}
+header{position:sticky}
+#hist{display:none;position:absolute;left:14px;right:14px;top:calc(100% - 6px);z-index:8;background:var(--sf2);border:1px solid var(--ln);border-radius:16px;max-height:52vh;overflow:auto;box-shadow:0 12px 30px rgba(0,0,0,.5)}
+.hi{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid rgba(42,47,107,.5)}
+.hi b{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hi button{color:var(--mut);padding:4px 8px}
+#fh{background:var(--sf);width:46px;height:46px;border-radius:50%;font-size:22px;color:var(--ice);margin:0 auto 14px;display:block}
 </style>
 </head>
 <body class="audio">
-<header>
+<header id="hd">
   <div class="brand"><img src="logo.png" alt=""><b>Frost<i>Tune</i></b><button id="cog" aria-label="API key">⚙</button></div>
   <form id="sf"><input type="search" id="q" placeholder="Search songs, artists, videos" autocomplete="off"><button>Search</button></form>
 </header>
-<main id="res"><p class="hint">Search any song or video.<br>Tap Audio to listen, Video to watch.</p></main>
+<div id="hist"></div>
+<main id="res"></main>
+<nav>
+  <button data-t="home" class="on"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
+  <button data-t="top"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></svg>Most played</button>
+  <button data-t="saved"><svg viewBox="0 0 24 24"><path d="M12 21s-8-5.4-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.6-8 11-8 11z"/></svg>Saved</button>
+</nav>
 
 <div id="mini"><div id="bar"></div><img id="mt" alt=""><div class="m" id="mo"><b id="mn">—</b><span id="ms"></span></div>
   <button class="ic" id="mprev" aria-label="Previous">⏮</button><button class="ic big" id="mp" aria-label="Play or pause">▶</button><button class="ic" id="mnext" aria-label="Next">⏭</button></div>
@@ -87,6 +108,7 @@ dialog .go{width:100%;background:var(--ice);color:#14103a;font-weight:700;paddin
   <input type="range" id="seek" min="0" max="100" value="0" step="0.1" aria-label="Seek">
   <div class="tm"><span id="cur">0:00</span><span id="dur">0:00</span></div>
   <div class="ctl"><button class="ic" id="prev" aria-label="Previous">⏮</button><button class="ic big" id="pp" aria-label="Play or pause">▶</button><button class="ic" id="next" aria-label="Next">⏭</button></div>
+  <button id="fh" aria-label="Save">♡</button>
   <div class="seg"><button id="ma" class="on">Audio</button><button id="mv">Video</button></div>
 </section>
 
@@ -96,9 +118,12 @@ dialog .go{width:100%;background:var(--ice);color:#14103a;font-weight:700;paddin
 
 <script>
 const $=s=>document.querySelector(s),v=$('#v'),api=location.origin;
-let key=localStorage.getItem('ft_key')||'',list=[],idx=-1,mode='audio';
+const ld=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},sv=(k,x)=>{try{localStorage.setItem(k,JSON.stringify(x))}catch{}};
+let key=localStorage.getItem('ft_key')||'',cur=[],queue=[],idx=-1,mode='audio',tab='home',lastRes=[],cid='';
+let hist=ld('ft_h',[]),saved=ld('ft_s',[]),plays=ld('ft_p',{}),recent=ld('ft_r',[]);
 const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=s=>{s=Math.floor(s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const isS=t=>saved.some(x=>x.id===t.id),slim=t=>({id:t.id,title:t.title,channel:t.channel,duration:t.duration,thumb:t.thumb});
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',3500)}
 const kd=$('#kd');function askKey(){$('#ki').value=key;kd.showModal()}
 $('#cog').onclick=askKey;
@@ -106,40 +131,68 @@ $('#ks').onclick=()=>{key=$('#ki').value.trim();localStorage.setItem('ft_key',ke
 if(!key)askKey();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 
-$('#sf').onsubmit=async e=>{e.preventDefault();const q=$('#q').value.trim();if(!q)return;
-  if(!key)return askKey();
-  $('#res').innerHTML='<p class="hint">Searching…</p>';
+const hint=m=>`<p class="hint">${m}</p>`;
+const rows=(a,o=0)=>a.map((t,j)=>{const i=j+o;return `<div class="row${t.id===cid?' on':''}" data-id="${t.id}"><img data-p="${i}" src="${t.thumb}" alt="" loading="lazy"><div><div class="t" data-p="${i}">${esc(t.title)}</div><div class="s">${esc(t.channel)}${t.duration?' · '+fmt(t.duration):''}${t.n?' · played '+t.n+'×':''}</div><button class="pill" data-i="${i}" data-m="audio">Audio</button><button class="pill" data-i="${i}" data-m="video">Video</button><button class="hrt" data-h="${i}" aria-label="Save">${isS(t)?'♥':'♡'}</button></div></div>`}).join('');
+function show(t){
+  tab=t;const R=$('#res');
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+  if(t==='home'){
+    const r=recent.slice(0,12),top=Object.values(plays).sort((a,b)=>b.n-a.n).slice(0,8);cur=r.concat(top);
+    R.innerHTML=cur.length?(r.length?`<h3>Recently played</h3><div class="hs">${r.map((x,i)=>`<div class="card${x.id===cid?' on':''}" data-id="${x.id}"><img data-p="${i}" src="${x.thumb}" alt="" loading="lazy"><b data-p="${i}">${esc(x.title)}</b></div>`).join('')}</div>`:'')+`<h3>Quick picks</h3>`+rows(top,r.length):hint('Search a song to get started.<br>Your recent and most played songs show up here.')}
+  else if(t==='top'){cur=Object.values(plays).sort((a,b)=>b.n-a.n).slice(0,50);R.innerHTML=`<h3>Most played</h3>`+(cur.length?rows(cur):hint('Nothing played yet.'))}
+  else if(t==='saved'){cur=saved.slice();R.innerHTML=`<h3>Saved</h3>`+(cur.length?rows(cur):hint('Tap ♡ on any song to save it here.'))}
+  else{cur=lastRes;R.innerHTML=cur.length?rows(cur):hint('Nothing found. Try another search.')}
+}
+function markOn(){document.querySelectorAll('[data-id]').forEach(e=>e.classList.toggle('on',e.dataset.id===cid))}
+function updHeart(){const t=queue[idx];$('#fh').textContent=t&&isS(t)?'♥':'♡'}
+function toggleSave(t){const k=slim(t);saved=isS(t)?saved.filter(x=>x.id!==t.id):[k,...saved];sv('ft_s',saved);updHeart();tab==='saved'?show('saved'):document.querySelectorAll(`[data-id="${t.id}"] .hrt`).forEach(b=>b.textContent=isS(t)?'♥':'♡')}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{$('#hist').style.display='none';show(b.dataset.t)});
+
+function showHist(){const q=$('#q').value.trim().toLowerCase(),a=hist.filter(h=>h.toLowerCase().includes(q)).slice(0,8),H=$('#hist');
+  H.innerHTML=a.map(h=>`<div class="hi" data-q="${esc(h)}"><span>🕘</span><b>${esc(h)}</b><button data-x="${esc(h)}" aria-label="Remove">✕</button></div>`).join('');H.style.display=a.length?'block':'none'}
+$('#q').onfocus=$('#q').oninput=showHist;
+$('#hist').onclick=e=>{const x=e.target.closest('[data-x]');if(x){hist=hist.filter(h=>h!==x.dataset.x);sv('ft_h',hist);return showHist()}
+  const i=e.target.closest('.hi');if(i){$('#q').value=i.dataset.q;doSearch()}};
+document.addEventListener('click',e=>{if(!e.target.closest('#hd')&&!e.target.closest('#hist'))$('#hist').style.display='none'});
+$('#sf').onsubmit=e=>{e.preventDefault();doSearch()};
+async function doSearch(){const q=$('#q').value.trim();if(!q)return;if(!key)return askKey();
+  $('#hist').style.display='none';document.activeElement.blur();
+  hist=[q,...hist.filter(h=>h!==q)].slice(0,15);sv('ft_h',hist);
+  document.querySelectorAll('nav button').forEach(b=>b.classList.remove('on'));
+  $('#res').innerHTML=hint('Searching…');
   try{const r=await fetch(`${api}/search?q=${encodeURIComponent(q)}&key=${encodeURIComponent(key)}`);
     const j=await r.json();if(!r.ok)throw Error(j.detail||'Error '+r.status);
-    list=j.results;idx=-1;render()}
-  catch(err){$('#res').innerHTML='<p class="hint">Search failed.</p>';toast(err.message)}
-  document.activeElement.blur()};
-
-function render(){
-  $('#res').innerHTML=list.length?list.map((t,i)=>`<div class="row${i===idx?' on':''}"><img src="${t.thumb}" alt="" loading="lazy"><div><div class="t">${esc(t.title)}</div><div class="s">${esc(t.channel)}${t.duration?' · '+fmt(t.duration):''}</div><button class="pill" data-i="${i}" data-m="audio">Audio</button><button class="pill" data-i="${i}" data-m="video">Video</button></div></div>`).join(''):'<p class="hint">Nothing found. Try another search.</p>'}
-$('#res').onclick=e=>{const b=e.target.closest('.pill');if(b)play(+b.dataset.i,b.dataset.m)};
+    lastRes=j.results;show('search')}
+  catch(err){$('#res').innerHTML=hint('Search failed.');toast(err.message)}}
+$('#res').onclick=e=>{
+  const h=e.target.closest('.hrt');if(h)return toggleSave(cur[+h.dataset.h]);
+  const b=e.target.closest('.pill');if(b)return start(+b.dataset.i,b.dataset.m);
+  const p=e.target.closest('[data-p]');if(p)start(+p.dataset.p)};
+$('#fh').onclick=()=>queue[idx]&&toggleSave(queue[idx]);
+function start(i,m){queue=cur.slice();play(i,m)}
 
 function setMode(m){mode=m;document.body.className=m;$('#ma').classList.toggle('on',m==='audio');$('#mv').classList.toggle('on',m==='video')}
 function play(i,m,at){
-  if(i<0||i>=list.length)return;idx=i;if(m)setMode(m);
-  const t=list[i];
+  if(i<0||i>=queue.length)return;idx=i;if(m)setMode(m);
+  const t=queue[i];cid=t.id;
+  if(!at){plays[t.id]={...slim(t),n:(plays[t.id]?.n||0)+1};recent=[slim(t),...recent.filter(x=>x.id!==t.id)].slice(0,20);sv('ft_p',plays);sv('ft_r',recent)}
   v.src=`${api}/stream/${t.id}?type=${mode}&key=${encodeURIComponent(key)}`;
   if(at)v.addEventListener('loadedmetadata',()=>v.currentTime=at,{once:true});
   v.play().catch(()=>{});
   for(const s of['#mt','#art'])$(s).src=t.thumb;
   $('#mn').textContent=$('#ft').textContent=t.title;
   $('#ms').textContent=$('#fc').textContent=(t.channel||'')+' · loading…';
-  $('#mini').classList.add('show');render();
+  $('#mini').classList.add('show');markOn();updHeart();
   if('mediaSession'in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.channel||'',artwork:[{src:t.thumb}]})}
 }
-const step=d=>play((idx+d+list.length)%list.length);
+const step=d=>play((idx+d+queue.length)%queue.length);
 const toggle=()=>v.paused?v.play():v.pause();
 $('#mp').onclick=$('#pp').onclick=toggle;
-$('#mnext').onclick=$('#next').onclick=()=>list.length&&step(1);
-$('#mprev').onclick=$('#prev').onclick=()=>list.length&&step(-1);
-v.onended=()=>list.length&&step(1);
+$('#mnext').onclick=$('#next').onclick=()=>queue.length&&step(1);
+$('#mprev').onclick=$('#prev').onclick=()=>queue.length&&step(-1);
+v.onended=()=>queue.length&&step(1);
 v.onplay=v.onpause=()=>{$('#mp').textContent=$('#pp').textContent=v.paused?'▶':'⏸'};
-v.onplaying=()=>{const t=list[idx];if(t)$('#ms').textContent=$('#fc').textContent=t.channel||'FrostTune'};
+v.onplaying=()=>{const t=queue[idx];if(t)$('#ms').textContent=$('#fc').textContent=t.channel||'FrostTune'};
 v.onerror=()=>{$('#ms').textContent=$('#fc').textContent='Could not play';toast('Could not play. Check your key/limit or try again.')};
 v.ontimeupdate=()=>{const d=v.duration||0;$('#cur').textContent=fmt(v.currentTime);$('#dur').textContent=fmt(d);
   if(d){$('#seek').value=v.currentTime/d*100;$('#bar').style.width=v.currentTime/d*100+'%'}};
@@ -152,6 +205,7 @@ if('mediaSession'in navigator){const ms=navigator.mediaSession;
   ms.setActionHandler('play',()=>v.play());ms.setActionHandler('pause',()=>v.pause());
   ms.setActionHandler('nexttrack',()=>step(1));ms.setActionHandler('previoustrack',()=>step(-1));
   ms.setActionHandler('seekto',d=>v.currentTime=d.seekTime)}
+show('home');
 </script>
 </body>
 </html>
