@@ -26,10 +26,10 @@ input:focus{border-color:var(--ice);box-shadow:0 0 0 3px rgba(185,168,255,.22)}
 form button{background:var(--ice);color:#14103a;font-weight:700;padding:0 20px;border-radius:999px}
 #res{padding:6px 14px}
 .hint{color:var(--mut);text-align:center;margin:44px 20px;line-height:1.6}
-.row{display:grid;grid-template-columns:104px 1fr;gap:12px;padding:10px 0;border-bottom:1px solid rgba(42,47,107,.6);align-items:center}
+.row{display:grid;grid-template-columns:104px 1fr 40px;gap:12px;padding:10px 0;border-bottom:1px solid rgba(42,47,107,.6);align-items:center}
 .row img{width:104px;height:58px;object-fit:cover;border-radius:9px;background:var(--sf)}
 .row .t{font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.row .s{color:var(--mut);font-size:13px;margin:2px 0 7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .s{color:var(--mut);font-size:13px;margin:3px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pill{padding:5px 14px;border-radius:999px;border:1px solid var(--ln);font-size:13px;font-weight:600;margin-right:6px}
 .pill:first-of-type{background:var(--ice);color:#14103a;border-color:var(--ice)}
 .row.on .t{color:var(--ice)}
@@ -77,7 +77,7 @@ h3{font:italic 600 21px Fraunces,Georgia,serif;margin:18px 0 8px}
 .card{flex:0 0 138px}.card img{width:138px;height:138px;object-fit:cover;border-radius:14px;background:var(--sf);display:block}
 .card b{display:block;font-size:13px;margin-top:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .card.on b{color:var(--ice)}
-.hrt{float:right;font-size:22px;color:var(--ice);width:36px;height:30px;margin-top:-3px}
+.hrt{font-size:24px;color:var(--ice);width:40px;height:40px}
 header{position:sticky}
 #hist{display:none;position:absolute;left:14px;right:14px;top:calc(100% - 6px);z-index:8;background:var(--sf2);border:1px solid var(--ln);border-radius:16px;max-height:52vh;overflow:auto;box-shadow:0 12px 30px rgba(0,0,0,.5)}
 .hi{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid rgba(42,47,107,.5)}
@@ -102,7 +102,7 @@ dialog .note{font-size:12px;margin:0 0 14px}dialog h4{margin:0 0 6px;font-size:1
 body.video .ctl,body.video #seek,body.video .tm{display:none}
 </style>
 </head>
-<body class="audio">
+<body class="video">
 <header id="hd">
   <div class="brand"><img src="logo.png" alt=""><b>Frost<i>Tune</i></b><button id="cog" aria-label="API key">⚙</button></div>
   <form id="sf"><input type="search" id="q" placeholder="Search songs, artists, videos" autocomplete="off"><button>Search</button></form>
@@ -127,7 +127,7 @@ body.video .ctl,body.video #seek,body.video .tm{display:none}
   <div class="tm"><span id="cur">0:00</span><span id="dur">0:00</span></div>
   <div class="ctl"><button class="ic" id="prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button><button class="ic big" id="pp" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button><button class="ic" id="next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5l11 7-11 7z"/></svg></button></div>
   <button id="fh" aria-label="Save">♡</button>
-  <div class="seg"><button id="ma" class="on">Audio</button><button id="mv">Video</button></div>
+  <div class="seg"><button id="mv" class="on">Video</button><button id="ma">Audio only</button></div>
   <button class="qlink" id="qb2">⚙ Quality</button>
 </section>
 
@@ -144,7 +144,7 @@ body.video .ctl,body.video #seek,body.video .tm{display:none}
 const $=s=>document.querySelector(s),v=$('#v'),api=location.origin;
 const PLAY='<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>',PAUSE='<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>';
 const ld=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},sv=(k,x)=>{try{localStorage.setItem(k,JSON.stringify(x))}catch{}};
-let fb=false,baseUrl='',key=localStorage.getItem('ft_key')||'',cur=[],queue=[],idx=-1,mode='audio',tab='home',lastRes=[],cid='';
+let fb=false,baseUrl='',key=localStorage.getItem('ft_key')||'',cur=[],queue=[],idx=-1,mode='video',tab='home',lastRes=[],cid='';
 let hist=ld('ft_h',[]),saved=ld('ft_s',[]),plays=ld('ft_p',{}),recent=ld('ft_r',[]);
 const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=s=>{s=Math.floor(s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
@@ -157,7 +157,7 @@ if(!key)askKey();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 
 const hint=m=>`<p class="hint">${m}</p>`;
-const rows=(a,o=0)=>a.map((t,j)=>{const i=j+o;return `<div class="row${t.id===cid?' on':''}" data-id="${t.id}"><img data-p="${i}" src="${t.thumb}" alt="" loading="lazy"><div><div class="t" data-p="${i}">${esc(t.title)}</div><div class="s">${esc(t.channel)}${t.duration?' · '+fmt(t.duration):''}${t.n?' · played '+t.n+'×':''}</div><button class="pill" data-i="${i}" data-m="audio">Audio</button><button class="pill" data-i="${i}" data-m="video">Video</button><button class="hrt" data-h="${i}" aria-label="Save">${isS(t)?'♥':'♡'}</button></div></div>`}).join('');
+const rows=(a,o=0)=>a.map((t,j)=>{const i=j+o;return `<div class="row${t.id===cid?' on':''}" data-id="${t.id}"><img data-p="${i}" src="${t.thumb}" alt="" loading="lazy"><div><div class="t" data-p="${i}">${esc(t.title)}</div><div class="s">${esc(t.channel)}${t.duration?' · '+fmt(t.duration):''}${t.n?' · played '+t.n+'×':''}</div></div><button class="hrt" data-h="${i}" aria-label="Save">${isS(t)?'♥':'♡'}</button></div>`}).join('');
 function show(t){
   tab=t;const R=$('#res');
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
@@ -191,10 +191,9 @@ async function doSearch(){const q=$('#q').value.trim();if(!q)return;if(!key)retu
   catch(err){$('#res').innerHTML=hint('Search failed.');toast(err.message)}}
 $('#res').onclick=e=>{
   const h=e.target.closest('.hrt');if(h)return toggleSave(cur[+h.dataset.h]);
-  const b=e.target.closest('.pill');if(b)return start(+b.dataset.i,b.dataset.m);
   const p=e.target.closest('[data-p]');if(p)start(+p.dataset.p)};
 $('#fh').onclick=()=>queue[idx]&&toggleSave(queue[idx]);
-function start(i,m){queue=cur.slice();play(i,m)}
+function start(i){queue=cur.slice();play(i,'video');$('#full').classList.add('show')}
 
 function setMode(m){mode=m;document.body.className=m;$('#ma').classList.toggle('on',m==='audio');$('#mv').classList.toggle('on',m==='video')}
 function play(i,m,at){
